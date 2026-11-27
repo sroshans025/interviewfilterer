@@ -1,432 +1,531 @@
-import os
+"""Resume parsing and match-scoring engine.
+
+The scoring layer is intentionally lightweight (bag-of-words cosine similarity
+plus keyword overlap and skill coverage) so it runs in milliseconds, works
+offline and fits comfortably inside a serverless function.
+
+Optional structured extraction through the Anthropic API is available when an
+API key is configured on the server or supplied by the user for a request.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import logging
+import math
 import re
 import time
-import json
-import math
 from collections import Counter
-import pypdf
+from datetime import date
+from typing import Iterable, List, Optional
+
 import docx
-import requests
+import pypdf
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+
+STOPWORDS = frozenset(
+    """
+    a about above after again against all also am an and any are as at be because been before being
+    below between both but by can could did do does doing down during each etc few for from further
+    had has have having he her here hers him his how i if in into is it its itself just me more most
+    my no nor not now of off on once only or other our ours out over own per same she should so some
+    such than that the their theirs them then there these they this those through to too under until
+    up very was we were what when where which while who whom why will with within without would you
+    your yours role responsibilities requirements required preferred including include includes
+    ability strong excellent good work working team years year experience plus must nice have using
+    use used etc e.g i.e
+    """.split()
+)
+
+WORD_RE = re.compile(r"[a-z][a-z0-9+#.]*[a-z0-9+#]|[a-z]")
+
+MODELS = {
+    "model_a": {
+        "name": "Keyword-Boosted Cosine Similarity",
+        "short": "Model A · Keyword-weighted",
+        "version_tag": "v1.1.0-standard",
+        "weights": {"semantic": 0.40, "keyword": 0.60},
+        "boost": 1.3,
+        "description": "Weights direct keyword overlap with the job description more heavily.",
+    },
+    "model_b": {
+        "name": "Vector-Weighted Cosine Similarity",
+        "short": "Model B · Similarity-weighted",
+        "version_tag": "v2.1.0-advanced",
+        "weights": {"semantic": 0.70, "keyword": 0.30},
+        "boost": 1.4,
+        "description": "Weights whole-document term similarity more heavily than exact keyword hits.",
+    },
+}
+
+
+def tokenize(text: str) -> List[str]:
+    """Lower-case word tokens with stopwords removed. Keeps tech tokens like c++, c#, node.js."""
+    return [w for w in WORD_RE.findall(text.lower()) if w not in STOPWORDS and len(w) > 1]
+
+
+def term_pattern(term: str) -> re.Pattern:
+    """Whole-term regex that is safe for terms containing regex metacharacters (C++, C#, Node.js)."""
+    escaped = re.escape(term.strip().lower())
+    escaped = escaped.replace(r"\ ", r"[\s\-]+")  # "machine learning" matches "machine-learning"
+    return re.compile(rf"(?<![a-z0-9]){escaped}(?![a-z0-9+#])")
+
+
+def contains_term(text_lower: str, term: str) -> bool:
+    term = term.strip()
+    if not term:
+        return False
+    return bool(term_pattern(term).search(text_lower))
+
+
+def parse_skill_list(raw: str, limit: int = 40) -> List[str]:
+    """Split a comma/semicolon/newline separated skill string into a de-duplicated list."""
+    seen, result = set(), []
+    for part in re.split(r"[,;\n]", raw or ""):
+        skill = re.sub(r"\s+", " ", part).strip()[:60]
+        key = skill.lower()
+        if skill and key not in seen:
+            seen.add(key)
+            result.append(skill)
+        if len(result) >= limit:
+            break
+    return result
+
+
+def content_hash(text: str) -> str:
+    normalized = re.sub(r"\s+", " ", text.lower()).strip()
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def classify(score: float) -> str:
+    if score >= 80:
+        return "Strong Match"
+    if score >= 55:
+        return "Moderate"
+    return "Weak"
+
+
+RECOMMENDATION_FOR = {"Strong Match": "Proceed", "Moderate": "Hold", "Weak": "Reject"}
+
+
+# ---------------------------------------------------------------------------
+# Scoring
+# ---------------------------------------------------------------------------
+
 
 class MLEngine:
-    """
-    The ML Scoring Engine computes how well a candidate's resume matches a Job Description (JD).
-    To keep the system extremely fast, lightweight, and 100% reliable offline, we use a 
-    text vector space model (TF-IDF cosine similarity) boosted by matching key-skills.
-    
-    If PyTorch/Transformers are desired, they can be lazy-loaded on request.
-    """
+    """Computes how well a resume matches a job description (0-100)."""
+
     def __init__(self):
-        self.model_name_a = "Keyword-Boosted Cosine Sim (Standard)"
-        self.model_name_b = "Semantic TF-IDF Vector Sim (Advanced)"
-        self.use_huggingface = False # Disabled by default for simplicity and speed
-        
-    def compute_similarity(self, resume_text, jd_text, model_version="model_a"):
-        """
-        Computes the match score (0 to 100) between the resume and the Job Description.
-        This runs in milliseconds and requires no heavy neural network downloads!
-        """
-        start_time = time.time()
-        
-        # 1. Estimate token/word count for MLOps tracking
-        words_resume = re.findall(r'\b\w+\b', resume_text.lower())
-        words_jd = re.findall(r'\b\w+\b', jd_text.lower())
-        token_count = int((len(words_resume) + len(words_jd)) * 1.3) # 1.3 tokens per word approx
-        
-        # 2. Compute Cosine Text Similarity
-        text_similarity = self.calculate_cosine_similarity(resume_text, jd_text)
-        
-        # 3. Compute Direct Keyword Overlap
-        # Look for skills mentioned in the JD that are also in the resume
-        jd_skills = set(words_jd)
-        resume_skills = set(words_resume)
-        overlap_words = jd_skills.intersection(resume_skills)
-        
-        # Calculate overlap percentage
-        overlap_ratio = len(overlap_words) / max(len(jd_skills), 1)
-        
-        # 4. A/B Model Version Tuning
-        # Model A weights keyword overlap higher; Model B weights semantic TF-IDF text similarity higher.
-        if model_version == "model_a":
-            # Model A: Friendly standard scoring (weights keywords heavily)
-            score = (text_similarity * 40) + (overlap_ratio * 60)
-            score = min(score * 1.3, 100.0) # Boost and clip
-            model_name = self.model_name_a
-            version_tag = "v1.0.0-standard"
-        else:
-            # Model B: Advanced vector-oriented scoring
-            score = (text_similarity * 70) + (overlap_ratio * 30)
-            score = min(score * 1.4, 100.0) # Boost and clip
-            model_name = self.model_name_b
-            version_tag = "v2.0.0-advanced"
-            
-        # Add a little random variation to simulate minor real-world model noise
-        score = max(10.0, min(98.5, score))
-        
-        # 5. Calculate Model Confidence
-        # Higher overlap and document length increase our confidence in the score
-        confidence = min(0.4 + (overlap_ratio * 0.6), 1.0)
-        
-        latency_ms = int((time.time() - start_time) * 1000)
-        if latency_ms == 0:
-            latency_ms = 1 # Avoid 0ms for logging clarity
-            
+        self.models = MODELS
+        self.model_name_a = MODELS["model_a"]["name"]
+        self.model_name_b = MODELS["model_b"]["name"]
+
+    @staticmethod
+    def calculate_cosine_similarity(text1: str, text2: str) -> float:
+        c1, c2 = Counter(tokenize(text1)), Counter(tokenize(text2))
+        if not c1 or not c2:
+            return 0.0
+        dot = sum(c1[w] * c2[w] for w in c1.keys() & c2.keys())
+        mag1 = math.sqrt(sum(v * v for v in c1.values()))
+        mag2 = math.sqrt(sum(v * v for v in c2.values()))
+        return dot / (mag1 * mag2) if mag1 and mag2 else 0.0
+
+    def compute_similarity(
+        self,
+        resume_text: str,
+        jd_text: str,
+        model_version: str = "model_a",
+        must_have: Optional[List[str]] = None,
+        nice_to_have: Optional[List[str]] = None,
+    ) -> dict:
+        start = time.perf_counter()
+        model = self.models.get(model_version, self.models["model_a"])
+
+        resume_tokens = tokenize(resume_text)
+        jd_tokens = tokenize(jd_text)
+        token_count = int((len(re.findall(r"\w+", resume_text)) + len(re.findall(r"\w+", jd_text))) * 1.3)
+
+        semantic = self.calculate_cosine_similarity(resume_text, jd_text)
+        jd_vocab = set(jd_tokens)
+        keyword = len(jd_vocab & set(resume_tokens)) / len(jd_vocab) if jd_vocab else 0.0
+
+        w = model["weights"]
+        base = min((semantic * w["semantic"] + keyword * w["keyword"]) * 100 * model["boost"], 100.0)
+
+        # Recruiter-defined skills: must-haves dominate, nice-to-haves add a little.
+        text_lower = resume_text.lower()
+        must_have = must_have or []
+        nice_to_have = nice_to_have or []
+        skills_component = None
+        if must_have or nice_to_have:
+            must_cov = (sum(contains_term(text_lower, s) for s in must_have) / len(must_have)) if must_have else None
+            nice_cov = (sum(contains_term(text_lower, s) for s in nice_to_have) / len(nice_to_have)) if nice_to_have else None
+            if must_cov is not None and nice_cov is not None:
+                skills_component = (must_cov * 0.8 + nice_cov * 0.2) * 100
+            else:
+                skills_component = (must_cov if must_cov is not None else nice_cov) * 100
+
+        score = base if skills_component is None else base * 0.6 + skills_component * 0.4
+        score = round(max(0.0, min(score, 100.0)), 1)
+
+        confidence = min(0.4 + keyword * 0.6, 1.0)
+        if len(resume_tokens) < 60:  # very short documents give us less evidence
+            confidence *= 0.8
+
+        latency_ms = max(1, int((time.perf_counter() - start) * 1000))
         return {
-            "score": round(score, 1),
+            "score": score,
+            "breakdown": {
+                "semantic": round(semantic * 100, 1),
+                "keyword": round(keyword * 100, 1),
+                "skills": None if skills_component is None else round(skills_component, 1),
+            },
             "latency_ms": latency_ms,
             "token_count": token_count,
             "confidence": round(confidence, 2),
-            "model_name": model_name,
-            "version_tag": version_tag
+            "model_name": model["name"],
+            "version_tag": model["version_tag"],
         }
 
-    def calculate_cosine_similarity(self, text1, text2):
-        """
-        Calculates cosine similarity using the bag-of-words model.
-        This is a standard text mining algorithm that measures the angle between two text vectors.
-        """
-        # Clean text: keep only letters and convert to lowercase
-        def get_clean_words(text):
-            return re.findall(r'\b[a-zA-Z]{2,}\b', text.lower())
 
-        words1 = get_clean_words(text1)
-        words2 = get_clean_words(text2)
-        
-        # Define and filter out common stopwords that don't add professional meaning
-        stopwords = {
-            'the', 'and', 'to', 'of', 'in', 'is', 'that', 'it', 'on', 'you', 'this', 'for', 
-            'with', 'was', 'as', 'at', 'by', 'an', 'be', 'or', 'are', 'from', 'your', 'we'
-        }
-        words1 = [w for w in words1 if w not in stopwords]
-        words2 = [w for w in words2 if w not in stopwords]
+# ---------------------------------------------------------------------------
+# Parsing & extraction
+# ---------------------------------------------------------------------------
 
-        # Count frequencies of each word
-        c1 = Counter(words1)
-        c2 = Counter(words2)
-        
-        # Combine unique words from both texts
-        all_words = set(c1.keys()).union(set(c2.keys()))
-        
-        # Dot product calculation
-        dot_product = sum(c1[w] * c2[w] for w in all_words)
-        
-        # Vector magnitudes calculation
-        magnitude1 = math.sqrt(sum(c1[w]**2 for w in all_words))
-        magnitude2 = math.sqrt(sum(c2[w]**2 for w in all_words))
-        
-        if magnitude1 == 0 or magnitude2 == 0:
-            return 0.0
-            
-        return dot_product / (magnitude1 * magnitude2)
+SKILLS_DB = [
+    # Engineering
+    "Python", "JavaScript", "TypeScript", "React", "Node.js", "Vue", "Angular", "Svelte", "Next.js",
+    "Java", "Kotlin", "Swift", "C++", "C#", "Go", "Golang", "Rust", "PHP", "Ruby", "Scala", "R",
+    "SQL", "NoSQL", "MongoDB", "PostgreSQL", "MySQL", "Redis", "Elasticsearch", "GraphQL", "REST API",
+    "Docker", "Kubernetes", "Terraform", "Ansible", "AWS", "Azure", "GCP", "Linux", "Bash", "Git",
+    "CI/CD", "Jenkins", "GitHub Actions", "HTML", "CSS", "Tailwind", "Sass", "Redux", "Spring Boot",
+    "Flask", "FastAPI", "Django", ".NET", "Express", "Microservices", "Kafka", "RabbitMQ",
+    # Data & ML
+    "Machine Learning", "Deep Learning", "PyTorch", "TensorFlow", "Keras", "Scikit-learn", "Pandas",
+    "NumPy", "NLP", "Computer Vision", "Data Science", "Data Analysis", "Spark", "Hadoop", "Airflow",
+    "MLflow", "HuggingFace", "Transformers", "LLM", "Tableau", "Power BI", "Excel", "Statistics",
+    # Product, design & process
+    "Figma", "Photoshop", "UX", "UI Design", "Agile", "Scrum", "Jira", "Product Management",
+    # Business & marketing
+    "SEO", "Google Analytics", "Content Marketing", "Copywriting", "Social Media Marketing",
+    "Email Marketing", "Salesforce", "CRM", "Project Management", "Communication", "Leadership",
+]
+
+SECTION_HEADINGS = {
+    "summary": ["summary", "profile", "professional summary", "objective", "about me", "about"],
+    "skills": ["skills", "technical skills", "core skills", "core competencies", "technologies", "tech stack"],
+    "experience": ["experience", "work experience", "professional experience", "employment history", "work history"],
+    "education": ["education", "academic background", "qualifications"],
+    "projects": ["projects", "selected projects", "personal projects"],
+    "certifications": ["certifications", "certificates", "licenses", "awards"],
+}
+
+KNOWN_LOCATIONS = [
+    "San Francisco", "New York", "Austin", "Seattle", "Chicago", "Boston", "Los Angeles", "Denver",
+    "Atlanta", "London", "Berlin", "Paris", "Amsterdam", "Dublin", "Toronto", "Vancouver", "Sydney",
+    "Melbourne", "Singapore", "Dubai", "Bangalore", "Bengaluru", "Hyderabad", "Chennai", "Mumbai",
+    "Pune", "Delhi", "Gurgaon", "Noida", "Kolkata", "Tokyo",
+]
+
+EDUCATION_LEVELS = [
+    ("PhD / Doctorate", r"\bph\.?\s?d\b|\bdoctorate\b|\bdoctor of\b"),
+    ("Master's Degree", r"\bmaster'?s?\b|\bm\.s\.|\bm\.sc\b|\bmsc\b|\bm\.tech\b|\bmtech\b|\bm\.e\.|\bmba\b|\bm\.a\."),
+    ("Bachelor's Degree", r"\bbachelor'?s?\b|\bb\.s\.|\bb\.sc\b|\bbsc\b|\bb\.tech\b|\bbtech\b|\bb\.e\.|\bb\.a\.|\bbca\b|\bb\.com\b"),
+    ("Associate Degree", r"\bassociate'?s? degree\b|\bdiploma\b"),
+]
+
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
+
+
+class ParseError(Exception):
+    """Raised when a file cannot be read as a resume."""
+
 
 class ResumeParser:
-    """
-    Parses resume text from files (PDF/DOCX/TXT) and extracts candidate details
-    using simple, understandable heuristics and pattern matching.
-    """
-    def __init__(self):
-        # A list of standard tech and business skills for fast local keyword matching
-        self.skills_db = [
-            'Python', 'JavaScript', 'React', 'Node.js', 'Vue', 'Angular', 'Java', 'C++', 'C#', 
-            'SQL', 'NoSQL', 'MongoDB', 'PostgreSQL', 'Docker', 'Kubernetes', 'AWS', 'Azure', 'GCP', 
-            'HTML', 'CSS', 'Tailwind', 'Git', 'Machine Learning', 'Deep Learning', 'PyTorch', 
-            'TensorFlow', 'Data Science', 'Data Analysis', 'Flask', 'FastAPI', 'Django', 'Next.js', 
-            'TypeScript', 'Redux', 'GraphQL', 'REST API', 'Agile', 'Scrum', 'CI/CD', 'Jenkins', 
-            'Terraform', 'Spark', 'Hadoop', 'Tableau', 'Power BI', 'Figma', 'Linux', 'Bash', 
-            'Pandas', 'NumPy', 'Scikit-learn', 'NLP', 'Golang', 'Rust', 'PHP'
-        ]
+    """Reads resume files and extracts structured candidate details with rule-based heuristics."""
 
-    def parse_file(self, file_path, file_extension):
-        """Reads and extracts text from uploaded file based on its type."""
-        text = ""
-        ext = file_extension.lower()
-        
-        if ext == '.pdf':
+    MAX_PDF_PAGES = 30
+    MAX_TEXT_CHARS = 60_000
+
+    def __init__(self, skills_db: Optional[Iterable[str]] = None):
+        self.skills_db = list(skills_db or SKILLS_DB)
+        self._skill_patterns = [(s, term_pattern(s)) for s in self.skills_db]
+
+    # -- file reading -------------------------------------------------------
+
+    def parse_bytes(self, data: bytes, extension: str) -> str:
+        ext = extension.lower()
+        if ext not in ALLOWED_EXTENSIONS:
+            raise ParseError(f"Unsupported file type '{ext or 'unknown'}'. Use PDF, DOCX or TXT.")
+        if not data:
+            raise ParseError("File is empty.")
+
+        if ext == ".pdf":
+            if not data.lstrip()[:5].startswith(b"%PDF"):
+                raise ParseError("File is not a valid PDF.")
             try:
-                reader = pypdf.PdfReader(file_path)
-                for page in reader.pages:
-                    text += page.extract_text() or ""
-            except Exception as e:
-                print(f"PDF Parsing Exception: {e}")
-        elif ext in ['.docx', '.doc']:
+                reader = pypdf.PdfReader(io.BytesIO(data))
+                if reader.is_encrypted:
+                    raise ParseError("PDF is password protected.")
+                parts = [(page.extract_text() or "") for page in reader.pages[: self.MAX_PDF_PAGES]]
+                text = "\n".join(parts)
+            except ParseError:
+                raise
+            except Exception as exc:  # pypdf raises many exception types for malformed files
+                logger.info("PDF parse failure: %s", exc)
+                raise ParseError("Could not read this PDF.") from exc
+        elif ext == ".docx":
+            if not data.startswith(b"PK"):
+                raise ParseError("File is not a valid DOCX document.")
             try:
-                doc = docx.Document(file_path)
-                for p in doc.paragraphs:
-                    text += p.text + "\n"
-            except Exception as e:
-                print(f"DOCX Parsing Exception: {e}")
+                document = docx.Document(io.BytesIO(data))
+                parts = [p.text for p in document.paragraphs]
+                for table in document.tables:
+                    for row in table.rows:
+                        parts.append(" | ".join(cell.text for cell in row.cells))
+                text = "\n".join(parts)
+            except Exception as exc:
+                logger.info("DOCX parse failure: %s", exc)
+                raise ParseError("Could not read this DOCX document.") from exc
         else:
-            # Fallback to reading plain text files
-            try:
-                with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
-                    text = f.read()
-            except Exception as e:
-                print(f"Text File Reading Exception: {e}")
-                
-        return text
+            if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+                text = data.decode("utf-16", errors="replace")
+            else:
+                text = data.decode("utf-8-sig", errors="replace")
+            if "\x00" in text:
+                raise ParseError("File does not look like a text document.")
 
-    def local_fallback_extract(self, text):
-        """
-        A rule-based parser that scans the text for emails, phone numbers,
-        years of experience, and degrees using regular expressions.
-        """
-        lines = [line.strip() for line in text.split('\n') if line.strip()]
-        
-        # 1. Scan for Email
-        email_match = re.search(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', text)
-        email = email_match.group(0) if email_match else "N/A"
-        
-        # 2. Scan for Phone
-        phone_match = re.search(r'(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}', text)
-        phone = phone_match.group(0) if phone_match else "N/A"
-        
-        # 3. Guess Candidate Name (looks at the very first few lines of the text)
-        name = "Unknown Candidate"
-        for line in lines[:3]:
-            # Skip headers, emails, and phone numbers
-            if not any(word in line.lower() for word in ['resume', 'cv', 'email', 'phone', 'address', 'summary', 'skills']):
-                words = line.split()
-                # A name is typically 2 to 3 capitalized words
-                if 1 < len(words) <= 3 and all(w.isalpha() for w in words):
-                    name = line
-                    break
-        if name == "Unknown Candidate" and lines:
-            name = lines[0][:30] # Fallback to first line snippet
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        text = re.sub(r"[ \t ]+", " ", text)
+        text = re.sub(r"\n{3,}", "\n\n", text).strip()
+        if len(re.findall(r"[A-Za-z]{2,}", text)) < 15:
+            raise ParseError("No readable text found (the file may be a scanned image).")
+        return text[: self.MAX_TEXT_CHARS]
 
-        # 4. Match Skills
-        found_skills = []
-        text_lower = text.lower()
-        for skill in self.skills_db:
-            # Check if skill exists as a whole word
-            pattern = r'\b' + re.escape(skill.lower()) + r'\b'
-            if re.search(pattern, text_lower):
-                found_skills.append(skill)
-        
-        # 5. Extract Years of Experience
-        yoe = 0
-        yoe_patterns = [
-            r'(\d+)\+?\s*(?:years?|yrs?)\s*(?:of)?\s*(?:experience|exp)',
-            r'(?:experience|exp)\s*:\s*(\d+)\+?\s*(?:years?|yrs?)'
-        ]
-        for pattern in yoe_patterns:
-            yoe_match = re.search(pattern, text_lower)
-            if yoe_match:
-                try:
-                    yoe = int(yoe_match.group(1))
-                    break
-                except ValueError:
-                    pass
-                    
-        # Fallback estimation using date intervals
-        if yoe == 0:
-            years = [int(y) for y in re.findall(r'\b(20\d{2})\b', text)]
-            if years:
-                yoe = max(1, max(years) - min(years))
-                
-        yoe = max(1, min(yoe, 20)) # Keep between 1 and 20 years
+    # Backwards-compatible path-based API
+    def parse_file(self, file_path: str, file_extension: str) -> str:
+        with open(file_path, "rb") as fh:
+            return self.parse_bytes(fh.read(), file_extension)
 
-        # 6. Extract Education
-        education = "Bachelor's Degree"
-        edu_keywords = {
-            "phd": "PhD / Doctorate",
-            "doctorate": "PhD / Doctorate",
-            "master": "Master's Degree",
-            "m.s.": "Master's Degree",
-            "mba": "Master of Business Administration",
-            "bachelor": "Bachelor's Degree",
-            "b.s.": "Bachelor's Degree",
-            "degree": "Degree (Unspecified)"
-        }
-        for kw, edu_val in edu_keywords.items():
-            if kw in text_lower:
-                education = edu_val
-                break
-                
-        # 7. Extract Location Heuristics
-        location = "Remote / USA"
-        locations = ["New York", "San Francisco", "Austin", "Seattle", "Chicago", "Boston", "Los Angeles", "London", "Toronto", "Bangalore", "Singapore", "Remote"]
-        for loc in locations:
-            if loc.lower() in text_lower:
-                location = loc
-                break
-                
-        # 8. Create Summaries
-        summary = f"Highly motivated candidate with {yoe} years of experience. Demonstrated skills in {', '.join(found_skills[:4]) if found_skills else 'software development'}."
-        
-        return {
-            "name": name,
-            "email": email,
-            "phone": phone,
-            "skills": found_skills,
-            "experience_years": yoe,
-            "education": education,
-            "location": location,
-            "summary": summary,
-            "sections": {
-                "summary": summary,
-                "skills": ", ".join(found_skills),
-                "experience": f"Experienced professional with {yoe} years cumulative experience.",
-                "education": education
-            }
-        }
+    # -- extraction ---------------------------------------------------------
 
-    def claude_extract(self, text, jd_text, api_key):
-        """
-        Optional: Calls Anthropic Claude API to extract structured
-        resume data, perform summaries, gap analysis, and recommendations.
-        """
-        headers = {
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json"
-        }
-        
-        prompt = f"""
-        You are a recruitment parsing assistant. Parse the candidate's resume and align it against the Job Description (JD).
-        Return a raw JSON object and nothing else. No markdown formatting.
-        
-        JSON keys:
-        {{
-            "name": "Candidate Name",
-            "email": "Email",
-            "phone": "Phone",
-            "skills": ["Skill1", "Skill2"],
-            "experience_years": Integer,
-            "education": "Education Level",
-            "location": "Location",
-            "summary": "3-sentence candidate summary.",
-            "sections": {{
-                "summary": "Summary section",
-                "skills": "Skills section",
-                "experience": "Work history",
-                "education": "Education details"
-            }},
-            "gap_analysis": {{
-                "must_have_matched": ["skill1"],
-                "must_have_missing": ["skill2"],
-                "nice_to_have_matched": ["skill3"],
-                "nice_to_have_missing": ["skill4"]
-            }},
-            "recommendation": "Proceed" or "Hold" or "Reject"
-        }}
+    def split_sections(self, text: str) -> dict:
+        lookup = {alias: key for key, aliases in SECTION_HEADINGS.items() for alias in aliases}
+        sections, current = {}, None
+        for raw_line in text.split("\n"):
+            line = raw_line.strip()
+            heading = re.sub(r"[:\-–—|]+$", "", line).strip().lower()
+            inline = re.match(r"^([A-Za-z ]{3,30}):\s*(.+)$", line)
+            if heading in lookup and len(line) <= 40:
+                current = lookup[heading]
+                sections.setdefault(current, [])
+                continue
+            if inline and inline.group(1).strip().lower() in lookup:
+                key = lookup[inline.group(1).strip().lower()]
+                sections.setdefault(key, []).append(inline.group(2).strip())
+                current = key
+                continue
+            if current and line:
+                sections[current].append(line)
+        return {k: "\n".join(v).strip() for k, v in sections.items() if v}
 
-        JD:
-        {jd_text}
-
-        Resume:
-        {text}
-        """
-        
-        data = {
-            "model": "claude-3-5-sonnet-20241022",
-            "max_tokens": 1500,
-            "messages": [{"role": "user", "content": prompt}]
-        }
-        
-        try:
-            response = requests.post("https://api.anthropic.com/v1/messages", headers=headers, json=data, timeout=20)
-            if response.status_code == 200:
-                content_text = response.json()["content"][0]["text"].strip()
-                if content_text.startswith("```json"):
-                    content_text = content_text[7:]
-                if content_text.endswith("```"):
-                    content_text = content_text[:-3]
-                return json.loads(content_text.strip())
-        except Exception as e:
-            print(f"Claude API failed: {e}")
+    def extract_name(self, lines: List[str]) -> Optional[str]:
+        skip = ("resume", "curriculum", "email", "phone", "address", "summary", "skills", "profile", "linkedin", "http")
+        for line in lines[:5]:
+            candidate = re.sub(r"^name\s*[:\-]\s*", "", line, flags=re.I).strip()
+            if any(word in candidate.lower() for word in skip) or "@" in candidate:
+                continue
+            words = candidate.split()
+            if 2 <= len(words) <= 4 and all(re.fullmatch(r"[A-Za-z][A-Za-z.'\-]*", w) for w in words):
+                return " ".join(w if w.isupper() and len(w) <= 3 else w.capitalize() if w.isupper() else w for w in words)
         return None
 
-    def extract_info(self, text, jd_text=None, api_key=None):
-        if api_key and api_key.strip():
-            result = self.claude_extract(text, jd_text or "", api_key)
-            if result:
-                return result
-        return self.local_fallback_extract(text)
+    def extract_experience_years(self, text_lower: str) -> Optional[int]:
+        explicit = re.findall(
+            r"(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:[a-z\-]+\s+){0,3}?(?:experience|exp)\b", text_lower
+        )
+        explicit += re.findall(r"(?:experience|exp)\s*[:\-]\s*(\d{1,2})\s*\+?\s*(?:years?|yrs?)", text_lower)
+        values = [int(v) for v in explicit if 0 < int(v) <= 50]
+        if values:
+            return max(values)
 
-class RunTracker:
-    """
-    MLOps Run Tracker keeps a running history of scoring batches,
-    monitors model deviation drift, and writes logs to a local JSON file.
-    """
-    def __init__(self, log_file="mlops_runs.json"):
-        self.log_file = log_file
-        self.baseline_score = 72.0  # Historical baseline target score (average match score)
-        self.load_logs()
-
-    def load_logs(self):
-        if os.path.exists(self.log_file):
-            try:
-                with open(self.log_file, "r") as f:
-                    self.runs = json.load(f)
-            except Exception:
-                self.runs = []
-        else:
-            self.runs = []
-            self.save_logs()
-
-    def save_logs(self):
-        try:
-            with open(self.log_file, "w") as f:
-                json.dump(self.runs, f, indent=2)
-        except Exception as e:
-            print(f"Error saving runs: {e}")
-
-    def log_run(self, model_name, version_tag, candidates_scores, batch_size):
-        """Logs batch metrics and flags performance drift if avg score deviates > 15%."""
-        if not candidates_scores:
+        this_year = date.today().year
+        intervals = []
+        for start, end in re.findall(
+            r"\b((?:19|20)\d{2})\s*(?:-|–|—|to)\s*((?:19|20)\d{2}|present|current|now|today)\b", text_lower
+        ):
+            s = int(start)
+            e = this_year if not end[0].isdigit() else int(end)
+            if 1960 <= s <= e <= this_year:
+                intervals.append((s, e))
+        if not intervals:
             return None
-            
-        avg_score = sum(c["score"] for c in candidates_scores) / len(candidates_scores)
-        avg_score = round(avg_score, 1)
-        
-        # Calculate score drift deviation (absolute percentage difference vs baseline)
-        drift_deviation = abs(avg_score - self.baseline_score) / self.baseline_score
-        drift_detected = drift_deviation > 0.15 # True if deviation exceeds 15%
-        
-        run_id = f"run_{int(time.time())}"
-        timestamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
-        
-        run_entry = {
-            "run_id": run_id,
-            "timestamp": timestamp,
-            "model_name": model_name,
-            "version_tag": version_tag,
-            "batch_size": batch_size,
-            "avg_score": avg_score,
-            "baseline_score": self.baseline_score,
-            "drift_deviation_pct": round(drift_deviation * 100, 1),
-            "drift_detected": drift_detected,
-            "latency_avg_ms": int(sum(c["latency_ms"] for c in candidates_scores) / len(candidates_scores)),
-            "total_tokens": sum(c["token_count"] for c in candidates_scores),
-            "candidates": [
-                {
-                    "name": c["name"],
-                    "score": c["score"],
-                    "latency_ms": c["latency_ms"],
-                    "token_count": c["token_count"],
-                    "confidence": c["confidence"]
-                }
-                for c in candidates_scores
-            ]
-        }
-        
-        self.runs.append(run_entry)
-        if len(self.runs) > 20: # Cap list size to 20 for simplicity
-            self.runs = self.runs[-20:]
-        self.save_logs()
-        
-        return run_entry
+        intervals.sort()
+        merged = [list(intervals[0])]
+        for s, e in intervals[1:]:
+            if s <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], e)
+            else:
+                merged.append([s, e])
+        total = sum(e - s for s, e in merged)
+        return max(0, min(total, 50))
 
-    def retrain_model(self):
-        """Simulates retraining: updates baseline score to the average of recent runs to resolve drift."""
-        last_runs = self.runs[-3:]
-        if last_runs:
-            self.baseline_score = round(sum(r["avg_score"] for r in last_runs) / len(last_runs), 1)
+    def extract_education(self, text_lower: str) -> str:
+        for label, pattern in EDUCATION_LEVELS:
+            if re.search(pattern, text_lower):
+                return label
+        return "Not specified"
+
+    def extract_location(self, text: str) -> str:
+        match = re.search(r"^\s*(?:location|address|based in|city)\s*[:\-]\s*(.+)$", text, flags=re.I | re.M)
+        if match:
+            value = match.group(1).strip()
+            value = re.split(r"\s{2,}|\||•", value)[0].strip(" ,.")
+            if 2 <= len(value) <= 60:
+                return value
+        text_lower = text.lower()
+        for loc in KNOWN_LOCATIONS:
+            if re.search(rf"\b{re.escape(loc.lower())}\b", text_lower):
+                return loc
+        if re.search(r"\bremote\b", text_lower):
+            return "Remote"
+        return "Not specified"
+
+    def match_skills(self, text_lower: str) -> List[str]:
+        found = [skill for skill, pattern in self._skill_patterns if pattern.search(text_lower)]
+        # "Go" is ambiguous in prose; only keep it when Golang is absent and it appears capitalised-as-skill.
+        if "Go" in found and "Golang" in found:
+            found.remove("Go")
+        return found
+
+    def local_fallback_extract(self, text: str) -> dict:
+        lines = [line.strip() for line in text.split("\n") if line.strip()]
+        text_lower = text.lower()
+        sections = self.split_sections(text)
+
+        email_match = re.search(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", text)
+        phone_match = re.search(r"(?:\+?\d{1,3}[\s.\-]?)?\(?\d{3,5}\)?[\s.\-]?\d{3,4}[\s.\-]?\d{3,4}", text)
+        skills = self.match_skills(text_lower)
+        years = self.extract_experience_years(text_lower)
+
+        summary_src = sections.get("summary", "")
+        if summary_src:
+            sentences = re.split(r"(?<=[.!?])\s+", summary_src.replace("\n", " "))
+            summary = " ".join(sentences[:2]).strip()[:500]
         else:
-            self.baseline_score = 72.0
-            
+            bits = []
+            if years:
+                bits.append(f"{years} year{'s' if years != 1 else ''} of experience")
+            if skills:
+                bits.append("skills include " + ", ".join(skills[:5]))
+            summary = ("Candidate with " + "; ".join(bits) + ".") if bits else "No summary section found in this resume."
+
         return {
-            "status": "success",
-            "message": f"Pipeline retraining complete. Score baseline reset to {self.baseline_score}%",
-            "new_baseline": self.baseline_score
+            "name": self.extract_name(lines),
+            "email": email_match.group(0) if email_match else None,
+            "phone": phone_match.group(0).strip() if phone_match else None,
+            "skills": skills,
+            "experience_years": years,
+            "education": self.extract_education(text_lower),
+            "location": self.extract_location(text),
+            "summary": summary,
+            "sections": sections,
+            "extraction_method": "rules",
         }
+
+    # -- optional LLM extraction --------------------------------------------
+
+    def extract_info(self, text: str, jd_text: str = "", api_key: Optional[str] = None) -> dict:
+        info = self.local_fallback_extract(text)
+        if not api_key:
+            return info
+        llm = claude_extract(text, api_key)
+        if not llm:
+            return info
+        merged = dict(info)
+        for key in ("name", "email", "phone", "location", "education", "summary"):
+            value = llm.get(key)
+            if isinstance(value, str) and value.strip() and value.strip().lower() not in {"n/a", "unknown", "none"}:
+                merged[key] = value.strip()[:500]
+        if isinstance(llm.get("experience_years"), (int, float)) and 0 <= llm["experience_years"] <= 50:
+            merged["experience_years"] = int(llm["experience_years"])
+        extra = [s.strip()[:60] for s in llm.get("skills", []) if isinstance(s, str) and s.strip()]
+        lower = {s.lower() for s in merged["skills"]}
+        merged["skills"] = merged["skills"] + [s for s in extra if s.lower() not in lower][:40]
+        merged["extraction_method"] = "llm"
+        return merged
+
+
+# ---------------------------------------------------------------------------
+# Anthropic structured extraction (optional)
+# ---------------------------------------------------------------------------
+
+CLAUDE_MODEL = "claude-opus-5-5"
+
+EXTRACTION_PROMPT = """Extract the candidate's details from the resume below.
+Use only information stated in the resume. Leave a field as an empty string (or 0 years / empty list)
+when the resume does not state it. The summary should be two or three factual sentences about the
+candidate's background, written for a recruiter.
+
+<resume>
+{resume}
+</resume>"""
+
+
+def _extraction_schema():
+    from pydantic import BaseModel, Field
+
+    class CandidateExtraction(BaseModel):
+        name: str = Field(description="Full name of the candidate")
+        email: str
+        phone: str
+        location: str
+        education: str = Field(description="Highest degree, e.g. \"Master's Degree in Computer Science\"")
+        experience_years: int = Field(description="Total years of professional experience")
+        skills: List[str]
+        summary: str
+
+    return CandidateExtraction
+
+
+def claude_extract(text: str, api_key: str) -> Optional[dict]:
+    """Structured candidate extraction with Claude. Returns None on any failure (rules are the fallback)."""
+    try:
+        import anthropic
+    except ImportError:  # pragma: no cover - dependency is in requirements.txt
+        logger.warning("anthropic package not installed; skipping LLM extraction")
+        return None
+
+    try:
+        client = anthropic.Anthropic(api_key=api_key, timeout=45.0, max_retries=1)
+        response = client.beta.messages.parse(
+            model=CLAUDE_MODEL,
+            max_tokens=4000,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            output_config={"effort": "low"},
+            output_format=_extraction_schema(),
+            messages=[{"role": "user", "content": EXTRACTION_PROMPT.format(resume=text[:40_000])}],
+        )
+        if response.stop_reason == "refusal" or response.parsed_output is None:
+            logger.info("LLM extraction returned no structured output (stop_reason=%s)", response.stop_reason)
+            return None
+        return response.parsed_output.model_dump()
+    except anthropic.AuthenticationError:
+        logger.warning("LLM extraction failed: invalid Anthropic API key")
+    except anthropic.RateLimitError:
+        logger.warning("LLM extraction rate limited")
+    except anthropic.APIStatusError as exc:
+        logger.warning("LLM extraction API error: status=%s", exc.status_code)
+    except anthropic.APIConnectionError:
+        logger.warning("LLM extraction connection error")
+    except Exception:  # never let optional enrichment break scoring
+        logger.exception("LLM extraction failed unexpectedly")
+    return None
