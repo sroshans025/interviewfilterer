@@ -46,17 +46,20 @@ async function shot(name, p = page) {
 try {
   // 0. Public landing page and sign-in page
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
-  await page.getByRole("heading", { level: 1, name: /Find your best candidates/ }).waitFor();
+  await page.getByRole("heading", { level: 1, name: /Read every resume/ }).waitFor();
   check("landing hero renders", true);
-  const heroImg = page.locator('img[alt^="InterviewFilterer candidate ranking"]');
-  check("hero screenshot loads", await heroImg.evaluate((img) => img.complete && img.naturalWidth > 0));
+  const heroImg = page.locator('img[alt^="Candidates ranked for"]');
+  await heroImg.scrollIntoViewIfNeeded();
+  await page.waitForFunction((el) => el.complete && el.naturalWidth > 0, await heroImg.elementHandle(), { timeout: 10000 }).catch(() => {});
+  check("product screenshot loads", await heroImg.evaluate((img) => img.complete && img.naturalWidth > 0));
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shot("00-landing");
-  await page.getByRole("button", { name: "Is my candidates' data stored?" }).click();
+  await page.getByText("Is my candidates' data stored?").click();
   check("FAQ accordion opens", await page.getByText(/No resume is stored on the server/).isVisible());
-  await page.getByRole("link", { name: "Features" }).first().click();
+  await page.getByRole("link", { name: "How it works" }).first().click();
   check("nav anchor scrolls", (await page.evaluate(() => window.scrollY)) > 300);
   await page.goto(BASE + "/login", { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Sign in" }).waitFor();
+  await page.getByRole("heading", { name: /Back to the shortlist/ }).waitFor();
   check("login page renders", await page.getByText("Continue with Google").first().isVisible());
   await shot("00-login");
   await page.goto(BASE + "/login?error=not_allowed", { waitUntil: "networkidle" });
@@ -67,14 +70,14 @@ try {
 
   // 1. Overview (empty state + hero)
   await page.goto(BASE + "/app", { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: /Shortlist the right candidates/ }).waitFor();
+  await page.getByRole("heading", { name: /Start with a role/ }).waitFor();
   check("overview hero renders", true);
   await shot("01-overview-empty");
   await page.getByRole("button", { name: "Got it" }).click();
   check("privacy notice dismissible", !(await page.getByRole("region", { name: "Privacy notice" }).isVisible()));
 
   // 2. Screen page validation
-  await page.getByRole("button", { name: "Start screening" }).click();
+  await page.getByRole("button", { name: "Screen your first batch" }).click();
   await page.waitForURL(/#\/screen/);
   await page.getByRole("button", { name: /^Screen resumes$/ }).click();
   check("empty JD shows validation error", await page.getByText(/Add a job description/).isVisible());

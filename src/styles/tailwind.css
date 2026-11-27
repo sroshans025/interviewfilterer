@@ -6,8 +6,9 @@
   :root { color-scheme: light; }
   .dark { color-scheme: dark; }
   html { -webkit-text-size-adjust: 100%; }
-  body { @apply bg-ink-50 text-ink-800 antialiased dark:bg-ink-950 dark:text-ink-100; font-feature-settings: "cv11", "ss01"; }
-  ::selection { @apply bg-brand-200 text-ink-900 dark:bg-brand-800 dark:text-white; }
+  body { @apply bg-ink-50 text-ink-800 antialiased dark:bg-ink-950 dark:text-ink-100; }
+  ::selection { background: #ffe17a; color: #1a1816; }
+  .font-display { font-optical-sizing: auto; font-variation-settings: "SOFT" 0, "WONK" 0; }
   :focus-visible { @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-white dark:ring-offset-ink-900; }
   input[type="range"] { accent-color: theme("colors.brand.600"); }
   .tabular { font-variant-numeric: tabular-nums; }
@@ -21,7 +22,13 @@
   .field-invalid { @apply border-rose-400 focus:border-rose-500 focus:ring-rose-500/20 dark:border-rose-500/70; }
   .label { @apply mb-1.5 block text-[13px] font-medium text-ink-700 dark:text-ink-200; }
   .hint { @apply mt-1.5 text-xs text-ink-500 dark:text-ink-400; }
-  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500 dark:text-ink-400; }
+  .eyebrow { @apply font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-ink-500 dark:text-ink-400; }
+  /* Highlighter mark: a slightly uneven yellow stroke behind text */
+  .marker { background-image: linear-gradient(104deg, transparent 0.4em, rgba(255,225,122,0.95) 0.5em, rgba(255,212,59,0.85) 96%, transparent 99%);
+    background-repeat: no-repeat; background-size: 100% 0.62em; background-position: 0 88%; padding: 0 0.12em; margin: 0 -0.12em;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .dark .marker { background-image: linear-gradient(104deg, transparent 0.4em, rgba(214,178,52,0.55) 0.5em, rgba(214,178,52,0.45) 96%, transparent 99%); }
+  .rule { @apply border-ink-200 dark:border-ink-800; }
   .skeleton { @apply relative overflow-hidden rounded-md bg-ink-100 dark:bg-ink-800; }
   .skeleton::after { content: ""; @apply absolute inset-0 -translate-x-full;
     background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: shimmer 1.4s infinite; }
@@ -36,28 +43,28 @@
 
 /* Chart tokens (validated reference palette; dark values stepped for the dark surface) */
 .viz {
-  --viz-series-1: #257de0;
-  --viz-ord-weak: #84b9f3;
-  --viz-ord-moderate: #257de0;
-  --viz-ord-strong: #0f4a96;
-  --viz-critical: #dc3c3d;
-  --viz-grid: #e7e7e7;
-  --viz-axis: #c2c2c2;
-  --viz-text: #666666;
+  --viz-series-1: #2f7d52;
+  --viz-ord-weak: #8fbf9c;
+  --viz-ord-moderate: #3a8456;
+  --viz-ord-strong: #17452b;
+  --viz-critical: #c92a2a;
+  --viz-grid: #ece8e0;
+  --viz-axis: #c9c3b7;
+  --viz-text: #6d675f;
   --viz-surface: #ffffff;
-  --viz-band: rgba(37, 125, 224, 0.07);
+  --viz-band: rgba(255, 212, 59, 0.16);
   --viz-ref: #8a8a8a;
 }
 .dark .viz {
-  --viz-series-1: #338ced;
-  --viz-ord-weak: #1757ac;
-  --viz-ord-moderate: #338ced;
-  --viz-ord-strong: #9dc8f7;
+  --viz-series-1: #58a571;
+  --viz-ord-weak: #2c6b45;
+  --viz-ord-moderate: #58a571;
+  --viz-ord-strong: #a9d8b5;
   --viz-critical: #eb6263;
-  --viz-grid: #262c36;
-  --viz-axis: #474747;
-  --viz-text: #9c9c9c;
-  --viz-surface: #12161d;
-  --viz-band: rgba(51, 140, 237, 0.10);
+  --viz-grid: #2b2824;
+  --viz-axis: #4a4640;
+  --viz-text: #a29b8e;
+  --viz-surface: #1a1816;
+  --viz-band: rgba(214, 178, 52, 0.12);
   --viz-ref: #8a8a8a;
 }

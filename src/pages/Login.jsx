@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Info, Loader2, ShieldCheck } from "lucide-react";
-import { BrowserFrame, GoogleMark, Shot, useSession } from "./Landing.jsx";
+import { AlertTriangle, ArrowLeft, ArrowRight, Info, Loader2 } from "lucide-react";
+import { GoogleMark, useSession, Wordmark } from "./Landing.jsx";
+import { MarkedResume } from "../components/MarkedResume.jsx";
 
 const ERRORS = {
   cancelled: "Sign-in was cancelled. You can try again whenever you're ready.",
@@ -21,7 +22,8 @@ export default function Login() {
   const session = useSession();
   const params = new URLSearchParams(window.location.search);
   const next = safeNext(params.get("next"));
-  const error = ERRORS[params.get("error")];
+  const errorKey = params.get("error");
+  const error = errorKey !== "not_configured" ? ERRORS[errorKey] : null;
   const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
@@ -32,95 +34,77 @@ export default function Login() {
   }, [session.authenticated, next]);
 
   return (
-    <div className="flex min-h-screen bg-white dark:bg-ink-950">
-      {/* Visual panel */}
-      <aside className="relative hidden w-[52%] flex-col justify-between overflow-hidden bg-gradient-to-br from-brand-700 via-brand-800 to-ink-950 p-12 text-white lg:flex xl:p-16">
-        <div className="pointer-events-none absolute inset-0" aria-hidden>
-          <div className="absolute -left-24 -top-24 h-[28rem] w-[28rem] rounded-full bg-brand-400/30 blur-[110px]" />
-          <div className="absolute -bottom-40 right-0 h-[26rem] w-[26rem] rounded-full bg-sky-400/20 blur-[110px]" />
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
+    <div className="grid min-h-screen bg-ink-50 dark:bg-ink-950 lg:grid-cols-[1fr_1.1fr]">
+      {/* Form */}
+      <main className="flex flex-col px-6 py-7 sm:px-12">
+        <div className="flex items-center justify-between">
+          <Wordmark />
+          <a href="/" className="inline-flex items-center gap-1.5 text-[14px] text-ink-500 underline-offset-4 hover:text-ink-900 hover:underline dark:text-ink-400 dark:hover:text-white">
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Home
+          </a>
         </div>
 
-        <a href="/" className="relative flex items-center gap-2.5" aria-label="InterviewFilterer home">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/95 shadow-lg">
-            <img src="/static/favicon.svg" alt="" width="26" height="26" className="h-[26px] w-[26px]" />
-          </span>
-          <span className="text-base font-semibold tracking-tight">InterviewFilterer</span>
-        </a>
+        <div className="mx-auto flex w-full max-w-[380px] flex-1 flex-col justify-center py-16">
+          <p className="eyebrow">Sign in</p>
+          <h1 className="mt-4 font-display text-[2.6rem] font-medium leading-[1.05] tracking-[-0.02em] text-ink-900 dark:text-white">
+            Back to the <span className="marker italic">shortlist.</span>
+          </h1>
+          <p className="mt-4 text-[16px] leading-relaxed text-ink-600 dark:text-ink-300">Use your Google account to open your screening workspace.</p>
 
-        <div className="relative">
-          <h1 className="max-w-md text-4xl font-semibold leading-tight tracking-tight xl:text-[2.75rem]">Welcome back to your shortlist.</h1>
-          <ul className="mt-8 space-y-3.5 text-[15px] text-brand-100">
-            {["Score a whole stack of resumes in one go", "See every skill match and gap, with evidence", "Your candidates' data stays in your browser"].map((t) => (
-              <li key={t} className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-300" aria-hidden />{t}</li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="relative -mb-28 mr-[-6rem] rotate-[-2deg] xl:-mb-32">
-          <BrowserFrame className="shadow-2xl shadow-black/40">
-            <Shot name="dashboard" alt="InterviewFilterer overview dashboard" eager />
-          </BrowserFrame>
-        </div>
-      </aside>
-
-      {/* Sign-in */}
-      <main className="relative flex flex-1 flex-col px-6 py-8 sm:px-10">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-brand-50/80 to-transparent dark:from-brand-500/5 lg:hidden" aria-hidden />
-        <a href="/" className="relative inline-flex w-fit items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-900 dark:text-ink-400 dark:hover:bg-ink-800 dark:hover:text-white">
-          <ArrowLeft className="h-4 w-4" aria-hidden /> Back to home
-        </a>
-
-        <div className="relative mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
-          <img src="/static/favicon.svg" alt="" width="48" height="48" className="h-12 w-12 lg:hidden" />
-          <h2 className="mt-6 text-3xl font-semibold tracking-tight text-ink-900 dark:text-white lg:mt-0">Sign in</h2>
-          <p className="mt-2 text-[15px] text-ink-500 dark:text-ink-400">Use your Google account to open your screening workspace.</p>
-
-          {error && params.get("error") !== "not_configured" && (
-            <div role="alert" className="mt-6 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          {error && (
+            <div role="alert" className="mt-7 flex items-start gap-3 border-l-2 border-pen bg-white px-4 py-3 text-[14px] text-ink-800 dark:bg-ink-900 dark:text-ink-100">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-pen" aria-hidden />
               {error}
             </div>
           )}
 
           <div className="mt-8">
             {session.loading ? (
-              <div className="skeleton h-12 w-full rounded-xl" />
+              <div className="skeleton h-12 w-full" />
             ) : session.authEnabled ? (
               <a
                 href={`/auth/google?next=${encodeURIComponent(next)}`}
                 onClick={() => setRedirecting(true)}
                 aria-busy={redirecting}
-                className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-ink-300 bg-white text-[15px] font-semibold text-ink-800 shadow-sm transition hover:-translate-y-0.5 hover:border-ink-400 hover:shadow-md active:translate-y-0 dark:border-ink-600 dark:bg-ink-900 dark:text-white dark:hover:border-ink-500"
+                className="flex h-12 w-full items-center justify-center gap-3 rounded-md border border-ink-300 bg-white text-[15px] font-medium text-ink-900 transition-colors hover:border-ink-900 dark:border-ink-600 dark:bg-ink-900 dark:text-white dark:hover:border-ink-300"
               >
                 {redirecting ? <Loader2 className="h-5 w-5 animate-spin text-ink-500" aria-hidden /> : <GoogleMark className="h-5 w-5" />}
                 {redirecting ? "Redirecting to Google…" : "Continue with Google"}
               </a>
             ) : (
               <div className="space-y-4">
-                <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <div className="flex items-start gap-3 border-l-2 border-marker-strong bg-white px-4 py-3 text-[14px] text-ink-700 dark:bg-ink-900 dark:text-ink-200">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" aria-hidden />
                   <span>Google sign-in isn't set up on this server yet, so the workspace is open without an account.</span>
                 </div>
-                <button type="button" disabled className="flex h-12 w-full cursor-not-allowed items-center justify-center gap-3 rounded-xl border border-ink-200 bg-ink-50 text-[15px] font-semibold text-ink-400 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-500">
-                  <GoogleMark className="h-5 w-5 opacity-50" />
+                <button type="button" disabled className="flex h-12 w-full cursor-not-allowed items-center justify-center gap-3 rounded-md border border-ink-200 bg-ink-100 text-[15px] font-medium text-ink-400 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-500">
+                  <GoogleMark className="h-5 w-5 opacity-40" />
                   Continue with Google
                 </button>
-                <a href="/app" className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 text-[15px] font-semibold text-white shadow-lg shadow-brand-600/25 transition hover:bg-brand-700">
+                <a href="/app" className="group flex h-12 w-full items-center justify-center gap-2 rounded-md bg-ink-900 text-[15px] font-medium text-ink-50 transition-colors hover:bg-brand-700 dark:bg-ink-50 dark:text-ink-900 dark:hover:bg-marker">
                   Continue to the workspace <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
                 </a>
               </div>
             )}
           </div>
 
-          <div className="mt-8 flex items-start gap-3 rounded-xl bg-ink-50 p-4 text-[13px] leading-relaxed text-ink-500 dark:bg-ink-900 dark:text-ink-400">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
-            <p>We only use your Google name, email address and profile photo to sign you in. We never see your password, and resumes you screen are never stored on our servers.</p>
-          </div>
+          <p className="mt-8 border-t border-ink-200 pt-5 text-[13px] leading-relaxed text-ink-500 dark:border-ink-800 dark:text-ink-400">
+            We only receive your Google name, email address and photo. We never see your password, and resumes you screen are never stored on our
+            servers.
+          </p>
         </div>
 
-        <p className="relative text-center text-xs text-ink-400">© {new Date().getFullYear()} InterviewFilterer</p>
+        <p className="font-mono text-[11px] text-ink-400">© {new Date().getFullYear()} InterviewFilterer</p>
       </main>
+
+      {/* Visual */}
+      <aside className="relative hidden items-center justify-center overflow-hidden border-l border-ink-200 bg-ink-100 px-10 dark:border-ink-800 dark:bg-ink-900 lg:flex" aria-hidden>
+        <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_31px,rgba(26,24,22,0.06)_31px,rgba(26,24,22,0.06)_32px)] dark:bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_31px,rgba(255,255,255,0.04)_31px,rgba(255,255,255,0.04)_32px)]" />
+        <div className="relative w-full max-w-[520px]">
+          <MarkedResume />
+          <p className="mt-6 text-center font-mono text-[12px] text-ink-500 dark:text-ink-400">Every match highlighted. Every score explained.</p>
+        </div>
+      </aside>
     </div>
   );
 }

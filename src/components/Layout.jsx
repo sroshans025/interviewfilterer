@@ -14,8 +14,8 @@ export const NAV = [
 function Logo() {
   return (
     <a href="#/" className="flex items-center gap-2.5 rounded-lg" aria-label="InterviewFilterer home">
-      <img src="/static/favicon.svg" alt="" width="30" height="30" className="h-[30px] w-[30px]" />
-      <span className="text-[15px] font-semibold tracking-tight text-ink-900 dark:text-white">InterviewFilterer</span>
+      <img src="/static/favicon.svg" alt="" width="28" height="28" className="h-7 w-7 rounded-md dark:ring-1 dark:ring-ink-600" />
+      <span className="font-display text-[18px] font-semibold tracking-tight text-ink-900 dark:text-white">InterviewFilterer</span>
     </a>
   );
 }
@@ -101,7 +101,7 @@ function PrivacyNotice() {
   return (
     <div className="fixed inset-x-3 bottom-20 z-40 mx-auto max-w-2xl animate-fade-in rounded-2xl border border-ink-200 bg-white p-4 shadow-pop dark:border-ink-700 dark:bg-ink-900 lg:bottom-5" role="region" aria-label="Privacy notice">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <ShieldCheck className="hidden h-8 w-8 shrink-0 text-brand-600 dark:text-brand-400 sm:block" aria-hidden />
+        <ShieldCheck className="hidden h-7 w-7 shrink-0 text-ink-700 dark:text-ink-300 sm:block" aria-hidden />
         <p className="flex-1 text-[13px] leading-relaxed text-ink-600 dark:text-ink-300">
           <b className="text-ink-900 dark:text-white">Your candidates' data stays with you.</b> Resumes are read in memory to score them and are never stored on the server.
           Results, notes and decisions are saved only in this browser.
@@ -137,10 +137,10 @@ export function Layout({ title, subtitle, actions, children }) {
                 aria-current={active ? "page" : undefined}
                 className={cx(
                   "group flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
-                  active ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300" : "text-ink-600 hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white"
+                  active ? "bg-ink-100 text-ink-900 shadow-[inset_2px_0_0_#1a1816] dark:bg-ink-800 dark:text-white dark:shadow-[inset_2px_0_0_#ffd43b]" : "text-ink-600 hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white"
                 )}
               >
-                <IconCmp className={cx("h-[18px] w-[18px]", active ? "text-brand-600 dark:text-brand-400" : "text-ink-400 group-hover:text-ink-600 dark:group-hover:text-ink-200")} aria-hidden />
+                <IconCmp className={cx("h-[18px] w-[18px]", active ? "text-ink-900 dark:text-white" : "text-ink-400 group-hover:text-ink-600 dark:group-hover:text-ink-200")} aria-hidden />
                 {label}
                 {to === "/candidates" && count > 0 && (
                   <span className="tabular ml-auto rounded-md bg-ink-100 px-1.5 text-[11px] font-semibold text-ink-600 dark:bg-ink-800 dark:text-ink-300">{count}</span>
@@ -149,9 +149,9 @@ export function Layout({ title, subtitle, actions, children }) {
             );
           })}
         </nav>
-        <div className="rounded-xl border border-ink-200 bg-ink-50 p-3 text-xs text-ink-500 dark:border-ink-800 dark:bg-ink-950 dark:text-ink-400">
-          <p className="flex items-center gap-1.5 font-semibold text-ink-700 dark:text-ink-200"><ShieldCheck className="h-3.5 w-3.5" aria-hidden />Private by design</p>
-          <p className="mt-1 leading-relaxed">Resumes are never stored on the server. Your workspace lives in this browser.</p>
+        <div className="border-t border-ink-200 px-2 pt-4 text-xs text-ink-500 dark:border-ink-800 dark:text-ink-400">
+          <p className="font-display text-[14px] italic text-ink-700 dark:text-ink-200">We read resumes. We don't keep them.</p>
+          <p className="mt-1 leading-relaxed">Your workspace lives in this browser.</p>
         </div>
       </aside>
 
@@ -160,7 +160,7 @@ export function Layout({ title, subtitle, actions, children }) {
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
           <div className="lg:hidden"><Logo /></div>
           <div className="hidden min-w-0 lg:block">
-            <h1 className="truncate text-lg font-semibold tracking-tight text-ink-900 dark:text-white">{title}</h1>
+            <h1 className="truncate font-display text-[22px] font-medium tracking-tight text-ink-900 dark:text-white">{title}</h1>
           </div>
           <div className="ml-auto flex items-center gap-1.5">
             <AnonymizeToggle />
@@ -173,7 +173,7 @@ export function Layout({ title, subtitle, actions, children }) {
       <main id="main" className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-ink-900 dark:text-white lg:hidden">{title}</h1>
+            <h1 className="font-display text-[26px] font-medium tracking-tight text-ink-900 dark:text-white lg:hidden">{title}</h1>
             {subtitle && <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-400">{subtitle}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -186,11 +186,11 @@ export function Layout({ title, subtitle, actions, children }) {
         {NAV.map(({ to, label, short, icon: IconCmp }) => {
           const active = isActive(to);
           return (
-            <a key={to} href={`#${to}`} aria-current={active ? "page" : undefined} className={cx("relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium", active ? "text-brand-600 dark:text-brand-400" : "text-ink-500 dark:text-ink-400")}>
+            <a key={to} href={`#${to}`} aria-current={active ? "page" : undefined} className={cx("relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium", active ? "text-ink-900 dark:text-white" : "text-ink-500 dark:text-ink-400")}>
               <IconCmp className="h-5 w-5" aria-hidden />
               {short || label}
               {to === "/candidates" && count > 0 && (
-                <span className="tabular absolute right-[22%] top-1.5 rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold leading-4 text-white">{count}</span>
+                <span className="tabular absolute right-[22%] top-1.5 rounded-full bg-ink-900 px-1.5 text-[10px] font-semibold leading-4 text-white">{count}</span>
               )}
             </a>
           );

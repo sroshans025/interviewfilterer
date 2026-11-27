@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle, CheckCircle2, ChevronDown, FileText, FlaskConical, Loader2, Play, RotateCcw, Sparkles, Square, Trash2, UploadCloud, XCircle,
 } from "lucide-react";
@@ -104,6 +104,15 @@ export default function Screen() {
       setLoadingSamples(false);
     }
   };
+
+  // "Try the sample resumes" from the overview hands off here
+  useEffect(() => {
+    if (sessionStorage.getItem("if:load-samples")) {
+      sessionStorage.removeItem("if:load-samples");
+      loadSamples();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const applyPreset = (preset) => {
     if (jd.trim() && jd !== preset.jd && !window.confirm("Replace the current job description and skills with this template?")) return;
@@ -259,8 +268,8 @@ export default function Screen() {
         <section className="card p-5 lg:col-span-3" aria-labelledby="step-role">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-[13px] font-semibold text-white">1</span>
-              <h2 id="step-role" className="text-[15px] font-semibold text-ink-900 dark:text-white">Define the role</h2>
+              <span className="font-mono text-[12px] text-ink-400">01</span>
+              <h2 id="step-role" className="font-display text-[20px] font-medium text-ink-900 dark:text-white">Define the role</h2>
             </div>
             <Menu
               label="Job description templates"
@@ -325,8 +334,8 @@ export default function Screen() {
         <section className="flex flex-col gap-4 lg:col-span-2" aria-labelledby="step-resumes">
           <div className="card p-5">
             <div className="mb-4 flex items-center gap-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-[13px] font-semibold text-white">2</span>
-              <h2 id="step-resumes" className="text-[15px] font-semibold text-ink-900 dark:text-white">Add resumes</h2>
+              <span className="font-mono text-[12px] text-ink-400">02</span>
+              <h2 id="step-resumes" className="font-display text-[20px] font-medium text-ink-900 dark:text-white">Add resumes</h2>
             </div>
 
             <div
@@ -342,11 +351,11 @@ export default function Screen() {
               }}
               className={cx(
                 "flex flex-col items-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
-                dragging ? "border-brand-500 bg-brand-50/60 dark:bg-brand-500/10" : errors.files ? "border-rose-300 dark:border-rose-500/50" : "border-ink-200 hover:border-ink-300 dark:border-ink-700 dark:hover:border-ink-600"
+                dragging ? "border-ink-900 bg-marker/20 dark:border-ink-200" : errors.files ? "border-rose-300 dark:border-rose-500/50" : "border-ink-200 hover:border-ink-300 dark:border-ink-700 dark:hover:border-ink-600"
               )}
             >
-              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400">
-                <UploadCloud className="h-6 w-6" aria-hidden />
+              <div className="mb-3 flex h-11 w-11 items-center justify-center text-ink-500 dark:text-ink-400">
+                <UploadCloud className="h-7 w-7" strokeWidth={1.5} aria-hidden />
               </div>
               <p className="text-sm font-medium text-ink-800 dark:text-ink-100">Drop resumes here</p>
               <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">PDF, DOCX or TXT · up to {formatBytes(maxFile)} each · {maxRun} per batch</p>

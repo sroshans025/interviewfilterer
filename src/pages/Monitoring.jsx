@@ -148,10 +148,10 @@ export default function Monitoring() {
           )}
 
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <StatCard loading={loading} icon={Layers} tone="brand" label="Screening runs" value={metrics?.total_runs} sub={`${metrics?.total_candidates ?? "–"} resumes scored`} />
-            <StatCard loading={loading} icon={Gauge} label="Average score" value={metrics?.avg_score != null ? `${metrics.avg_score}%` : "–"} sub={`Baseline ${metrics?.baseline_score ?? "–"}%`} />
-            <StatCard loading={loading} icon={AlertTriangle} tone={metrics?.drift_runs ? "warn" : "neutral"} label="Runs with drift" value={metrics?.drift_runs} sub={`Threshold ±${metrics?.drift_threshold_pct ?? 15}%`} />
-            <StatCard loading={loading} icon={Timer} label="Avg scoring time" value={metrics?.avg_latency_ms != null ? `${metrics.avg_latency_ms} ms` : "–"} sub="per resume" />
+            <StatCard loading={loading} tone="brand" label="Screening runs" value={metrics?.total_runs} sub={`${metrics?.total_candidates ?? "–"} resumes scored`} />
+            <StatCard loading={loading} label="Average score" value={metrics?.avg_score != null ? `${metrics.avg_score}%` : "–"} sub={`Baseline ${metrics?.baseline_score ?? "–"}%`} />
+            <StatCard loading={loading} tone={metrics?.drift_runs ? "warn" : "neutral"} label="Runs with drift" value={metrics?.drift_runs} sub={`Threshold ±${metrics?.drift_threshold_pct ?? 15}%`} />
+            <StatCard loading={loading} label="Avg scoring time" value={metrics?.avg_latency_ms != null ? `${metrics.avg_latency_ms} ms` : "–"} sub="per resume" />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-3">

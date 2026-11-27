@@ -6,7 +6,7 @@ import { useApp } from "../state.jsx";
 import { decisionTone, displayName, timeAgo } from "../lib/format.js";
 import { Layout } from "../components/Layout.jsx";
 import { DistributionBar, ScoreHistogram } from "../components/charts.jsx";
-import { HeroIllustration } from "../components/Illustrations.jsx";
+import { MarkedResume } from "../components/MarkedResume.jsx";
 import { Badge, Button, EmptyState, ScorePill, SectionHeader, Skeleton, StatCard } from "../components/ui.jsx";
 
 const ACTIVITY_ICON = { screen: Upload, decision: ListChecks, export: Download, remove: Trash2, clear: Trash2, ats: Send, import: Layers };
@@ -19,43 +19,37 @@ function Hero() {
     { icon: FileSearch, title: "Review the ranking", text: "See transparent scores, skill gaps and highlighted resumes. Decide, take notes and export." },
   ];
   return (
-    <div className="space-y-6">
-      <section className="card overflow-hidden">
-        <div className="grid items-center gap-6 p-6 sm:p-10 lg:grid-cols-2">
-          <div>
-            <Badge tone="brand">Resume screening workspace</Badge>
-            <h2 className="mt-4 text-3xl font-semibold tracking-tight text-ink-900 dark:text-white sm:text-4xl">
-              Shortlist the right candidates in minutes, not days.
-            </h2>
-            <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-ink-600 dark:text-ink-300">
-              InterviewFilterer scores every resume against your job description, shows exactly which skills match or are missing,
-              and keeps a private shortlist with notes, decisions and ready-to-send emails.
-            </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Button variant="primary" size="lg" icon={Upload} onClick={() => navigate("/screen")}>Start screening</Button>
-              <Button size="lg" onClick={() => navigate("/monitoring")}>See model monitoring</Button>
-            </div>
-            <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-ink-500 dark:text-ink-400">
-              {["No sign-up needed", "Resumes never stored on the server", "Blind-review mode"].map((t) => (
-                <li key={t} className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden />{t}</li>
-              ))}
-            </ul>
+    <div>
+      <section className="grid items-center gap-10 border-b border-ink-200 pb-10 dark:border-ink-800 lg:grid-cols-[1.1fr_1fr]">
+        <div>
+          <p className="eyebrow">Your workspace is empty</p>
+          <h2 className="mt-4 font-display text-[2.4rem] font-medium leading-[1.05] tracking-[-0.02em] text-ink-900 dark:text-white sm:text-5xl">
+            Start with a role and a <span className="marker italic">stack of resumes.</span>
+          </h2>
+          <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-ink-600 dark:text-ink-300">
+            Every resume gets scored against your job description, with matching skills highlighted and missing ones called out. Your shortlist,
+            notes and decisions stay in this browser.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Button variant="primary" size="lg" onClick={() => navigate("/screen")}>Screen your first batch</Button>
+            <button type="button" onClick={() => { sessionStorage.setItem("if:load-samples", "1"); navigate("/screen"); }} className="text-[15px] font-medium text-ink-700 underline decoration-ink-300 underline-offset-[6px] hover:decoration-ink-900 dark:text-ink-200">
+              or try the sample resumes
+            </button>
           </div>
-          <HeroIllustration className="mx-auto w-full max-w-md" />
         </div>
+        <MarkedResume />
       </section>
-      <section className="grid gap-4 md:grid-cols-3">
+      <ol className="grid gap-x-10 md:grid-cols-3">
         {steps.map((s, i) => (
-          <div key={s.title} className="card p-5">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400"><s.icon className="h-5 w-5" aria-hidden /></span>
-              <span className="eyebrow">Step {i + 1}</span>
+          <li key={s.title} className="flex gap-4 border-b border-ink-200 py-6 dark:border-ink-800 md:border-b-0">
+            <span className="font-mono text-[12px] text-ink-400">{String(i + 1).padStart(2, "0")}</span>
+            <div>
+              <h3 className="text-[16px] font-semibold text-ink-900 dark:text-white">{s.title}</h3>
+              <p className="mt-1.5 text-[14px] leading-relaxed text-ink-600 dark:text-ink-400">{s.text}</p>
             </div>
-            <h3 className="mt-3 font-semibold text-ink-900 dark:text-white">{s.title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-ink-500 dark:text-ink-400">{s.text}</p>
-          </div>
+          </li>
         ))}
-      </section>
+      </ol>
     </div>
   );
 }
@@ -105,10 +99,10 @@ export default function Overview() {
     >
       <div className="space-y-6">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard icon={Users} tone="brand" label="Candidates" value={stats.n} sub={`${stats.reviewed} with notes`} />
-          <StatCard icon={BarChart3} label="Average match" value={`${stats.avg}%`} sub="across the workspace" />
-          <StatCard icon={CheckCircle2} tone="good" label="Strong matches" value={stats.counts.strong} sub="score 80 or above" />
-          <StatCard icon={ListChecks} tone="neutral" label="Shortlisted" value={stats.decisions.Proceed} sub={`${stats.decisions.Hold} on hold · ${stats.decisions.Reject} rejected`} />
+          <StatCard tone="brand" label="Candidates" value={stats.n} sub={`${stats.reviewed} with notes`} />
+          <StatCard label="Average match" value={`${stats.avg}%`} sub="across the workspace" />
+          <StatCard tone="good" label="Strong matches" value={stats.counts.strong} sub="score 80 or above" />
+          <StatCard tone="neutral" label="Shortlisted" value={stats.decisions.Proceed} sub={`${stats.decisions.Hold} on hold · ${stats.decisions.Reject} rejected`} />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">

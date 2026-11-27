@@ -8,9 +8,9 @@ export const cx = (...parts) => parts.filter(Boolean).join(" ");
 
 const BUTTON_VARIANTS = {
   primary:
-    "bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800 disabled:bg-brand-600/50 dark:disabled:bg-brand-600/40",
+    "bg-ink-900 text-ink-50 hover:bg-brand-700 active:bg-brand-800 disabled:bg-ink-900/50 dark:bg-ink-50 dark:text-ink-900 dark:hover:bg-marker dark:disabled:bg-ink-50/40",
   secondary:
-    "border border-ink-200 bg-white text-ink-700 shadow-sm hover:bg-ink-50 hover:border-ink-300 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-200 dark:hover:bg-ink-800",
+    "border border-ink-300 bg-white text-ink-800 hover:border-ink-900 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-200 dark:hover:bg-ink-800",
   ghost: "text-ink-600 hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-white",
   danger: "bg-rose-600 text-white shadow-sm hover:bg-rose-700 disabled:bg-rose-600/50",
   "danger-ghost": "text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10",
@@ -303,7 +303,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
       >
         <div className="flex items-start justify-between gap-4 px-5 pb-2 pt-5">
           <div>
-            <h2 id="modal-title" className="text-base font-semibold text-ink-900 dark:text-white">{title}</h2>
+            <h2 id="modal-title" className="font-display text-[20px] font-medium text-ink-900 dark:text-white">{title}</h2>
             {description && <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">{description}</p>}
           </div>
           <Button data-close variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close dialog" icon={X} />
@@ -332,7 +332,7 @@ export function EmptyState({ illustration, icon: IconCmp, title, children, actio
           <IconCmp className="h-6 w-6" aria-hidden />
         </div>
       ) : null}
-      <h3 className="text-[15px] font-semibold text-ink-900 dark:text-white">{title}</h3>
+      <h3 className="font-display text-[20px] font-medium text-ink-900 dark:text-white">{title}</h3>
       {children && <p className="mt-1.5 max-w-sm text-sm text-ink-500 dark:text-ink-400">{children}</p>}
       {actions && <div className="mt-5 flex flex-wrap justify-center gap-2">{actions}</div>}
     </div>
@@ -376,7 +376,7 @@ export function SectionHeader({ title, description, actions, eyebrow }) {
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
-        <h2 className="text-[15px] font-semibold text-ink-900 dark:text-white">{title}</h2>
+        <h2 className="font-display text-[19px] font-medium text-ink-900 dark:text-white">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-400">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -384,28 +384,15 @@ export function SectionHeader({ title, description, actions, eyebrow }) {
   );
 }
 
-export function StatCard({ label, value, sub, icon: IconCmp, tone = "neutral", loading }) {
-  const iconTone = {
-    neutral: "bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300",
-    brand: "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300",
-    good: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",
-    warn: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300",
-    bad: "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300",
-  }[tone];
+export function StatCard({ label, value, sub, tone = "neutral", loading }) {
+  const accent = { warn: "border-t-marker-strong", bad: "border-t-pen", good: "border-t-brand-600" }[tone] || "border-t-ink-900 dark:border-t-ink-300";
   return (
-    <div className="card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] font-medium text-ink-500 dark:text-ink-400">{label}</p>
-        {IconCmp && (
-          <span className={cx("flex h-7 w-7 items-center justify-center rounded-lg", iconTone)}>
-            <IconCmp className="h-4 w-4" aria-hidden />
-          </span>
-        )}
-      </div>
+    <div className={cx("card border-t-2 p-4", accent)}>
+      <p className="eyebrow">{label}</p>
       {loading ? (
-        <Skeleton className="mt-3 h-7 w-20" />
+        <Skeleton className="mt-3 h-8 w-20" />
       ) : (
-        <p className="mt-2 text-2xl font-semibold tracking-tight text-ink-900 dark:text-white">{value}</p>
+        <p className="mt-2 font-display text-[2rem] font-medium leading-none tracking-tight text-ink-900 dark:text-white">{value}</p>
       )}
       {sub && <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">{sub}</p>}
     </div>
