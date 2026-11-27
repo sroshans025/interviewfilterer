@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Runtime data (never commit candidate files or local databases)
+uploads/
+instance/
+*.db
+*.sqlite3
+mlops_runs.json
+
+# Node
+node_modules/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Test artifacts
+tests/e2e/output/
+
+# Intermediate build output (static/dist is committed for deployment)
+build/
