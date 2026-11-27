@@ -124,6 +124,7 @@ export function AppProvider({ children }) {
   });
   const [config, setConfig] = useState(null);
   const [configError, setConfigError] = useState(null);
+  const [me, setMe] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [route, navigate] = useHashRoute();
   const [metricsVersion, setMetricsVersion] = useState(0);
@@ -146,12 +147,41 @@ export function AppProvider({ children }) {
     return () => clearTimeout(saveTimer.current);
   }, [workspace, hydrated]);
 
+  /* flush the latest workspace immediately when the tab is hidden or closed */
+  const latest = useRef(workspace);
+  latest.current = workspace;
+  useEffect(() => {
+    if (!hydrated) return undefined;
+    const flush = () => {
+      clearTimeout(saveTimer.current);
+      kvSet(WORKSPACE_KEY, { ...latest.current, updatedAt: Date.now() }).catch(() => {});
+    };
+    const onVisibility = () => document.visibilityState === "hidden" && flush();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [hydrated]);
+
   /* server config */
   const loadConfig = useCallback(() => {
     setConfigError(null);
     api.config().then(setConfig).catch((err) => setConfigError(err.message));
   }, []);
   useEffect(loadConfig, [loadConfig]);
+  useEffect(() => {
+    api.me().then(setMe).catch(() => setMe({ auth_enabled: false, authenticated: false, user: null }));
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await api.logout();
+    } finally {
+      window.location.assign("/");
+    }
+  }, []);
 
   /* theme */
   useEffect(() => {
@@ -208,6 +238,8 @@ export function AppProvider({ children }) {
       config,
       configError,
       reloadConfig: loadConfig,
+      me,
+      signOut,
       toasts,
       toast,
       dismissToast,
@@ -216,7 +248,7 @@ export function AppProvider({ children }) {
       metricsVersion,
       bumpMetrics: () => setMetricsVersion((v) => v + 1),
     }),
-    [workspace, hydrated, settings, setSettings, secrets, setSecrets, theme, anonymized, config, configError, loadConfig, toasts, toast, dismissToast, route, navigate, metricsVersion]
+    [workspace, hydrated, settings, setSettings, secrets, setSecrets, theme, anonymized, config, configError, loadConfig, me, signOut, toasts, toast, dismissToast, route, navigate, metricsVersion]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

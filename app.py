@@ -11,12 +11,14 @@ import threading
 import time
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from functools import wraps
 from urllib.parse import urlparse
 
 import requests
 from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 
 from ml_engine import (
@@ -31,6 +33,7 @@ from ml_engine import (
     content_hash,
     parse_skill_list,
 )
+from auth import auth_enabled, init_auth
 from storage import RunStore
 
 logging.basicConfig(
@@ -108,9 +111,23 @@ def create_app(config: dict | None = None) -> Flask:
         ATS_WEBHOOK_TOKEN=os.environ.get("ATS_WEBHOOK_TOKEN", ""),
         RATE_LIMIT_ENABLED=True,
         TRUST_PROXY=bool(os.environ.get("VERCEL") or os.environ.get("TRUST_PROXY")),
+        GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID", ""),
+        GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET", ""),
+        ALLOWED_EMAILS=os.environ.get("ALLOWED_EMAILS", ""),
+        ALLOWED_DOMAINS=os.environ.get("ALLOWED_DOMAINS", ""),
+        PUBLIC_URL=os.environ.get("PUBLIC_URL", ""),
+        PERMANENT_SESSION_LIFETIME=timedelta(days=7),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=bool(os.environ.get("VERCEL")),
+        SESSION_COOKIE_NAME="if_session",
     )
     if config:
         app.config.update(config)
+    if app.config["TRUST_PROXY"]:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    if auth_enabled(app) and not secret and not app.config.get("TESTING"):
+        logger.error("Google sign-in is configured but SECRET_KEY is not set; sessions will not survive restarts.")
     app.json.sort_keys = False
 
     engine = MLEngine()
@@ -138,6 +155,8 @@ def create_app(config: dict | None = None) -> Flask:
                 return fn(*args, **kwargs)
             return wrapper
         return decorator
+
+    init_auth(app, rate_limited)
 
     def admin_required(fn):
         @wraps(fn)
@@ -169,7 +188,7 @@ def create_app(config: dict | None = None) -> Flask:
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         response.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; "
             "font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; "
             "form-action 'self'",
         )
@@ -200,6 +219,8 @@ def create_app(config: dict | None = None) -> Flask:
     # -- pages ------------------------------------------------------------
 
     @app.get("/")
+    @app.get("/login")
+    @app.get("/app")
     def index():
         return render_template("index.html", asset_version=asset_version)
 
@@ -225,6 +246,7 @@ def create_app(config: dict | None = None) -> Flask:
             "llm_server_key": bool(app.config["ANTHROPIC_API_KEY"]),
             "ats_configured": bool(app.config["ATS_WEBHOOK_URL"]),
             "admin_protected": bool(app.config["ADMIN_TOKEN"]),
+            "auth_enabled": auth_enabled(app),
             "baseline_score": store.get_baseline(),
             "skills_catalog": parser.skills_db,
         })

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, Eye, EyeOff, LayoutDashboard, Monitor, Moon, Settings, ShieldCheck, Sun, Upload, Users } from "lucide-react";
+import { Activity, ExternalLink, Eye, EyeOff, LayoutDashboard, LogOut, Monitor, Moon, Settings, ShieldCheck, Sun, Upload, Users } from "lucide-react";
 import { useApp } from "../state.jsx";
 import { Button, Menu, cx } from "./ui.jsx";
 
@@ -36,6 +36,30 @@ function ThemeMenu() {
         { label: "Light", icon: Sun, onClick: () => setTheme("light"), checked: theme === "light" },
         { label: "Dark", icon: Moon, onClick: () => setTheme("dark"), checked: theme === "dark" },
         { label: "System", icon: Monitor, onClick: () => setTheme("system"), checked: theme === "system" },
+      ]}
+    />
+  );
+}
+
+function UserMenu() {
+  const { me, signOut } = useApp();
+  if (!me?.authenticated) return null;
+  const { name, email, picture } = me.user;
+  const initials = name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
+  return (
+    <Menu
+      label="Account"
+      width="w-64"
+      trigger={({ toggle, ...aria }) => (
+        <button type="button" onClick={toggle} {...aria} className="ml-1 flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-brand-100 text-xs font-semibold text-brand-700 ring-2 ring-white transition hover:ring-brand-200 dark:bg-brand-500/20 dark:text-brand-200 dark:ring-ink-900" aria-label={`Account: ${name}`}>
+          {picture ? <img src={picture} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={(e) => (e.currentTarget.style.display = "none")} /> : initials}
+        </button>
+      )}
+      items={[
+        { label: name, description: email, onClick: () => {} },
+        { divider: true },
+        { label: "Home page", icon: ExternalLink, onClick: () => window.location.assign("/") },
+        { label: "Sign out", icon: LogOut, onClick: signOut },
       ]}
     />
   );
@@ -141,6 +165,7 @@ export function Layout({ title, subtitle, actions, children }) {
           <div className="ml-auto flex items-center gap-1.5">
             <AnonymizeToggle />
             <ThemeMenu />
+            <UserMenu />
           </div>
         </div>
       </header>

@@ -27,6 +27,9 @@ async function request(path, { method = "GET", body, headers = {}, signal } = {}
   } catch {
     /* non-JSON body */
   }
+  if (response.status === 401 && data?.code === "auth_required") {
+    window.location.assign(`/login?next=${encodeURIComponent("/app" + window.location.hash)}&error=session`);
+  }
   if (!response.ok) {
     throw new ApiError(data?.error || `Request failed (HTTP ${response.status}).`, {
       status: response.status,
@@ -42,6 +45,8 @@ const adminHeaders = (token) => (token ? { "X-Admin-Token": token } : {});
 
 export const api = {
   config: () => request("/api/config"),
+  me: () => request("/api/me"),
+  logout: () => request("/auth/logout", { method: "POST" }),
   metrics: () => request("/api/metrics"),
   runs: ({ page = 1, perPage = 10, model = "", drift = false } = {}) => {
     const q = new URLSearchParams({ page: String(page), per_page: String(perPage) });
