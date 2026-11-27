@@ -199,3 +199,18 @@ def test_static_cache_headers(client):
     assert hashed.status_code == 200
     assert "max-age=3600" in hashed.headers["Cache-Control"]
     assert client.get("/api/health").headers["Cache-Control"] == "no-store"
+
+
+def test_legacy_score_endpoint(client):
+    import io
+    res = client.post(
+        "/api/score",
+        data={"job_description": JD, "resumes": [(io.BytesIO(sample("alice_ml_engineer.txt")), "alice.txt"),
+                                                 (io.BytesIO(sample("charlie_marketing.txt")), "charlie.txt")]},
+        content_type="multipart/form-data",
+    )
+    assert res.status_code == 200
+    body = res.get_json()
+    assert [r["filename"] for r in body["results"]] == ["alice.txt", "charlie.txt"]
+    assert body["run_log"]["count"] == 2
+    assert client.post("/api/score", data={}, content_type="multipart/form-data").status_code == 400

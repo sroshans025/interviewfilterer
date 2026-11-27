@@ -1,4 +1,4 @@
-# InterviewFilterer
+# InterviewFilterer AI
 
 A resume screening workspace. Paste a job description, drop in up to 100 resumes, and every candidate is scored, ranked and broken down by skill gaps in seconds. You can then shortlist, take notes, draft emails and export the results.
 
@@ -58,6 +58,7 @@ tests/            pytest suite and browser end-to-end test (tests/e2e/run.mjs)
 | POST | `/api/retrain` | Recalibrate the drift baseline (admin-protected when configured) |
 | POST | `/api/webhook` | Forward a candidate to the configured ATS |
 | GET | `/api/logs` | Legacy run log (kept for compatibility) |
+| POST | `/api/score` | Legacy single-call scoring: `resumes[]` + `job_description`, returns `{results, run_log}` |
 
 Errors always return `{"error": "...", "code": "..."}` with an appropriate status code.
 
@@ -95,6 +96,17 @@ Recommended Vercel environment variables:
 - Optional: `ANTHROPIC_API_KEY`, `ATS_WEBHOOK_URL`, `ATS_WEBHOOK_TOKEN`
 
 > Run history uses SQLite in `/tmp` on Vercel, which is ephemeral and per instance. History can reset on cold starts. To keep it durably, point `DATABASE_PATH` at persistent storage or move `storage.py` to a hosted database.
+
+## Future enhancements
+
+- AI interview question generator
+- Automated interview scheduling
+- Multi-language resume support
+- Shared team workspaces with sign-in and a hosted database
+
+## License
+
+This project is developed for educational, research and recruitment automation purposes. Feel free to modify and extend it for your organization's requirements.
 
 ## Screenshots
 

@@ -233,7 +233,7 @@ def create_app(config: dict | None = None) -> Flask:
     @rate_limited(limit=40)
     def process_resumes():
         form = request.form
-        jd_text = (form.get("jd") or "").strip()
+        jd_text = (form.get("jd") or form.get("job_description") or "").strip()
         if len(jd_text) < 30:
             return api_error("Add a job description of at least 30 characters before screening.", 400, "jd_required")
         if len(jd_text) > MAX_JD_CHARS:
@@ -341,6 +341,26 @@ def create_app(config: dict | None = None) -> Flask:
             "skipped": skipped,
             "run_summary": run,
             "drift_detected": run["drift_detected"],
+        })
+
+    @app.post("/api/score")
+    def legacy_score():
+        """Compatibility endpoint for the earlier single-endpoint API (resumes + job_description)."""
+        response = process_resumes()
+        if isinstance(response, tuple):  # validation or processing error, already JSON
+            return response
+        data = response.get_json()
+        results = sorted(
+            ({"filename": c["filename"], "score": c["score"], "label": c["classification"]} for c in data["candidates"]),
+            key=lambda r: r["score"],
+            reverse=True,
+        )
+        run = data["run_summary"]
+        return jsonify({
+            "results": results,
+            "skipped": data["skipped"],
+            "run_log": {"timestamp": run["timestamp"], "model": run["version_tag"], "avg_score": run["avg_score"],
+                        "count": run["batch_size"]},
         })
 
     @app.get("/api/runs")

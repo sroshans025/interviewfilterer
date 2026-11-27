@@ -1,10 +1,23 @@
+# Python caches and local environments
+__pycache__/
+*.pyc
+.venv
+venv/
+.env
+
+# Model weights are never needed at runtime
+*.pt
+*.bin
+
+# Runtime data
+uploads/
+instance/
+*.db
+
+# Frontend sources and tooling (static/dist is the built output that ships)
 node_modules
 src
 build
+scripts
 tests
 docs
-scripts
-instance
-uploads
-*.db
-.env
