@@ -34,7 +34,7 @@ const appHref = (s) => (s.authenticated || !s.authEnabled ? "/app" : "/login");
 export function Wordmark({ className, size = "md" }) {
   return (
     <a href="/" className={cx("flex items-center gap-2.5", className)} aria-label="InterviewFilterer home">
-      <img src="/static/favicon.svg" alt="" width="28" height="28" className={cx("rounded-md dark:ring-1 dark:ring-ink-600", size === "lg" ? "h-8 w-8" : "h-7 w-7")} />
+      <img src="/static/icons/mark.svg" alt="" width="28" height="28" className={cx("rounded-md dark:ring-1 dark:ring-ink-600", size === "lg" ? "h-8 w-8" : "h-7 w-7")} />
       <span className={cx("font-display font-semibold tracking-tight text-ink-900 dark:text-white", size === "lg" ? "text-[21px]" : "text-[19px]")}>InterviewFilterer</span>
     </a>
   );

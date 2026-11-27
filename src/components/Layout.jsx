@@ -14,7 +14,7 @@ export const NAV = [
 function Logo() {
   return (
     <a href="#/" className="flex items-center gap-2.5 rounded-lg" aria-label="InterviewFilterer home">
-      <img src="/static/favicon.svg" alt="" width="28" height="28" className="h-7 w-7 rounded-md dark:ring-1 dark:ring-ink-600" />
+      <img src="/static/icons/mark.svg" alt="" width="28" height="28" className="h-7 w-7 rounded-md dark:ring-1 dark:ring-ink-600" />
       <span className="font-display text-[18px] font-semibold tracking-tight text-ink-900 dark:text-white">InterviewFilterer</span>
     </a>
   );

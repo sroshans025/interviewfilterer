@@ -214,3 +214,11 @@ def test_legacy_score_endpoint(client):
     assert [r["filename"] for r in body["results"]] == ["alice.txt", "charlie.txt"]
     assert body["run_log"]["count"] == 2
     assert client.post("/api/score", data={}, content_type="multipart/form-data").status_code == 400
+
+
+def test_favicons_served(client):
+    ico = client.get("/favicon.ico")
+    assert ico.status_code == 200 and ico.data[:4] == b"\x00\x00\x01\x00"
+    assert client.get("/apple-touch-icon.png").mimetype == "image/png"
+    page = client.get("/").get_data(as_text=True)
+    assert "/favicon.ico?v=" in page and "/static/icons/mark.svg?v=" in page

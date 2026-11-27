@@ -135,7 +135,7 @@ def create_app(config: dict | None = None) -> Flask:
     store = RunStore(app.config["DATABASE_PATH"], drift_threshold=float(os.environ.get("DRIFT_THRESHOLD", "0.15")))
     limiter = RateLimiter()
     app.extensions["run_store"] = store
-    asset_version = _asset_version("app.js", "app-styles.css")
+    asset_version = _asset_version("app.js", "app-styles.css", "../icons/mark.svg")
 
     # -- helpers ------------------------------------------------------------
 
@@ -217,6 +217,14 @@ def create_app(config: dict | None = None) -> Flask:
         return api_error("Something went wrong on our side. Please try again.", 500, "internal_error")
 
     # -- pages ------------------------------------------------------------
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return app.send_static_file("icons/favicon.ico")
+
+    @app.get("/apple-touch-icon.png")
+    def apple_touch_icon():
+        return app.send_static_file("icons/apple-touch-icon.png")
 
     @app.get("/")
     @app.get("/login")
