@@ -26,10 +26,12 @@ module.exports = {
         "fade-in": { from: { opacity: 0, transform: "translateY(4px)" }, to: { opacity: 1, transform: "none" } },
         "slide-in": { from: { transform: "translateX(24px)", opacity: 0 }, to: { transform: "none", opacity: 1 } },
         shimmer: { "100%": { transform: "translateX(100%)" } },
+        float: { "0%, 100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-10px)" } },
       },
       animation: {
         "fade-in": "fade-in .18s ease-out both",
         "slide-in": "slide-in .22s cubic-bezier(.2,.8,.2,1) both",
+        float: "float 6s ease-in-out infinite",
       },
     },
   },

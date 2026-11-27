@@ -4,7 +4,15 @@ A resume screening workspace. Paste a job description, drop in up to 100 resumes
 
 **Live:** https://interviewfilterer.vercel.app
 
-![Candidate ranking with profile drawer](docs/screenshots/05-candidate-drawer.png)
+![Landing page](docs/screenshots/00-landing.png)
+
+## Pages
+
+| Path | What it is |
+|---|---|
+| `/` | Public landing page |
+| `/login` | Sign in with Google |
+| `/app` | The screening workspace (requires sign-in when Google sign-in is configured) |
 
 ## Features
 
@@ -19,6 +27,17 @@ A resume screening workspace. Paste a job description, drop in up to 100 resumes
 - **Optional Claude-assisted extraction**: set `ANTHROPIC_API_KEY` on the server, or let users enter their own key for the browser session.
 - **Optional ATS integration**: "Send to ATS" forwards a reviewed candidate to `ATS_WEBHOOK_URL`.
 - Responsive layout (desktop, tablet, mobile), light and dark themes, keyboard navigation in the profile drawer (←/→, Esc).
+
+## Sign in with Google
+
+Sign-in uses Google OpenID Connect (authorization code flow with PKCE, plus state and nonce checks). The session lives in a signed, HttpOnly cookie, so no user database is needed.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an **OAuth client ID** of type *Web application*.
+2. Add the authorized redirect URI `https://interviewfilterer.vercel.app/auth/google/callback`. For local testing, also add `http://127.0.0.1:5000/auth/google/callback`.
+3. In Vercel, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a long random `SECRET_KEY` (required so sessions stay valid across server instances), then redeploy.
+4. Optional: restrict access with `ALLOWED_EMAILS` or `ALLOWED_DOMAINS`.
+
+Until the two Google variables are set, the workspace stays open without sign-in and the login page says so.
 
 ## Privacy model
 
@@ -49,6 +68,9 @@ tests/            pytest suite and browser end-to-end test (tests/e2e/run.mjs)
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | Liveness check |
+| GET | `/api/me` | Current session (`auth_enabled`, `authenticated`, `user`) |
+| GET | `/auth/google`, `/auth/google/callback` | Google sign-in flow |
+| POST | `/auth/logout` | Sign out |
 | GET | `/api/config` | Models, upload limits, feature flags, skill catalogue |
 | POST | `/api/process` | Multipart: `jd`, `resumes[]`, `must_have_skills`, `nice_to_have_skills`, `model_version`, optional `run_id`, `known_hashes`, `api_key` |
 | GET | `/api/runs?page=&per_page=&model=&drift=` | Paginated run history |
@@ -91,7 +113,8 @@ Pushing to `main` triggers the existing Vercel GitHub integration. Before you pu
 
 Recommended Vercel environment variables:
 
-- `SECRET_KEY` (random string)
+- `SECRET_KEY` (random string; required for sign-in)
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (enables Google sign-in)
 - `ADMIN_TOKEN` (protects baseline recalibration and history clearing)
 - Optional: `ANTHROPIC_API_KEY`, `ATS_WEBHOOK_URL`, `ATS_WEBHOOK_TOKEN`
 
@@ -102,7 +125,7 @@ Recommended Vercel environment variables:
 - AI interview question generator
 - Automated interview scheduling
 - Multi-language resume support
-- Shared team workspaces with sign-in and a hosted database
+- Shared team workspaces backed by a hosted database
 
 ## License
 
@@ -112,6 +135,7 @@ This project is developed for educational, research and recruitment automation p
 
 | | |
 |---|---|
+| ![Sign in](docs/screenshots/00-login.png) | ![Candidate drawer](docs/screenshots/05-candidate-drawer.png) |
 | ![Overview](docs/screenshots/01-overview-empty.png) | ![Screening](docs/screenshots/03-screen-results.png) |
 | ![Dashboard](docs/screenshots/07-overview-dashboard.png) | ![Monitoring](docs/screenshots/06-monitoring.png) |
 | ![Candidates (dark)](docs/screenshots/09-candidates-dark.png) | ![Mobile](docs/screenshots/12-mobile-candidates.png) |

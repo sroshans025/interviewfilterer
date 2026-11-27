@@ -6,6 +6,8 @@ import { Button, ErrorState, Skeleton, ToastViewport } from "./components/ui.jsx
 import Overview from "./pages/Overview.jsx";
 import Screen from "./pages/Screen.jsx";
 
+const Landing = lazy(() => import("./pages/Landing.jsx"));
+const Login = lazy(() => import("./pages/Login.jsx"));
 const Candidates = lazy(() => import("./pages/Candidates.jsx"));
 const Monitoring = lazy(() => import("./pages/Monitoring.jsx"));
 const Settings = lazy(() => import("./pages/Settings.jsx"));
@@ -78,10 +80,22 @@ function Router() {
   );
 }
 
-createRoot(document.getElementById("root")).render(
-  <ErrorBoundary>
+// "/" is the public landing page, "/login" the sign-in page; the workspace lives at "/app" (hash routes inside).
+const path = window.location.pathname.replace(/\/+$/, "") || "/";
+const blank = <div className="min-h-screen bg-ink-50 dark:bg-ink-950" />;
+
+let tree;
+if (path === "/") {
+  tree = <Suspense fallback={blank}><Landing /></Suspense>;
+} else if (path === "/login") {
+  tree = <Suspense fallback={blank}><Login /></Suspense>;
+} else {
+  if (path !== "/app") window.history.replaceState(null, "", "/app" + window.location.hash);
+  tree = (
     <AppProvider>
       <Router />
     </AppProvider>
-  </ErrorBoundary>
-);
+  );
+}
+
+createRoot(document.getElementById("root")).render(<ErrorBoundary>{tree}</ErrorBoundary>);

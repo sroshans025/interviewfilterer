@@ -34,7 +34,7 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 const page = await context.newPage();
 page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text()}`));
 page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
-page.on("requestfailed", (r) => problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`));
+page.on("requestfailed", (r) => r.failure()?.errorText !== "net::ERR_ABORTED" && problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`));
 page.on("response", (r) => r.status() >= 500 && problems.push(`HTTP ${r.status()} ${r.url()}`));
 
 async function shot(name, p = page) {
@@ -44,8 +44,29 @@ async function shot(name, p = page) {
 }
 
 try {
-  // 1. Overview (empty state + hero)
+  // 0. Public landing page and sign-in page
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
+  await page.getByRole("heading", { level: 1, name: /Find your best candidates/ }).waitFor();
+  check("landing hero renders", true);
+  const heroImg = page.locator('img[alt^="InterviewFilterer candidate ranking"]');
+  check("hero screenshot loads", await heroImg.evaluate((img) => img.complete && img.naturalWidth > 0));
+  await shot("00-landing");
+  await page.getByRole("button", { name: "Is my candidates' data stored?" }).click();
+  check("FAQ accordion opens", await page.getByText(/No resume is stored on the server/).isVisible());
+  await page.getByRole("link", { name: "Features" }).first().click();
+  check("nav anchor scrolls", (await page.evaluate(() => window.scrollY)) > 300);
+  await page.goto(BASE + "/login", { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "Sign in" }).waitFor();
+  check("login page renders", await page.getByText("Continue with Google").first().isVisible());
+  await shot("00-login");
+  await page.goto(BASE + "/login?error=not_allowed", { waitUntil: "networkidle" });
+  check("login shows error message", await page.getByRole("alert").filter({ hasText: "doesn't have access" }).isVisible());
+  await page.getByRole("link", { name: /Continue to the workspace/ }).click();
+  await page.waitForURL(/\/app/);
+  check("login continues to app when sign-in disabled", true);
+
+  // 1. Overview (empty state + hero)
+  await page.goto(BASE + "/app", { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: /Shortlist the right candidates/ }).waitFor();
   check("overview hero renders", true);
   await shot("01-overview-empty");
@@ -81,7 +102,7 @@ try {
   await shot("03-screen-results");
 
   // 3. Candidates
-  await page.goto(BASE + "/#/candidates");
+  await page.goto(BASE + "/app#/candidates");
   await page.locator("tbody tr").first().waitFor();
   const rows = await page.locator("tbody tr").count();
   check("3 candidates listed", rows === 3, `rows=${rows}`);
@@ -164,7 +185,7 @@ try {
   await page.getByRole("button", { name: /Blind review on/ }).click();
 
   // 6. Run a second batch with Model B for monitoring comparison
-  await page.goto(BASE + "/#/screen");
+  await page.goto(BASE + "/app#/screen");
   await page.getByRole("radio", { name: "Model B" }).click();
   await page.locator('input[type="file"][aria-label="Choose resume files"]').setInputFiles([
     { name: "dana.txt", mimeType: "text/plain", buffer: Buffer.from("Dana Kim\nEmail: dana@example.com\nLocation: Seattle, WA\nSummary: Machine learning engineer with 3 years of experience in Python, PyTorch, SQL and Docker on AWS. Built deep learning recommendation models.\nEducation: B.S. Computer Science\nExperience: ML Engineer, Shopwise (2022 - Present)") },
@@ -175,7 +196,7 @@ try {
   check("duplicate resume skipped", await page.getByText(/Duplicate of a resume already in this workspace/).isVisible());
 
   // 7. Monitoring
-  await page.goto(BASE + "/#/monitoring");
+  await page.goto(BASE + "/app#/monitoring");
   await page.getByText("Score trend").waitFor();
   await page.locator(".viz svg[role=img] circle").first().waitFor();
   check("trend chart renders points", (await page.locator(".viz svg[role=img] circle").count()) >= 2);
@@ -193,23 +214,23 @@ try {
   check("baseline recalibration", true);
 
   // 8. Overview dashboard + settings
-  await page.goto(BASE + "/#/");
+  await page.goto(BASE + "/app#/");
   await page.getByText("Score distribution").waitFor();
   check("dashboard shows stats", await page.getByText("Top candidates").isVisible());
   await shot("07-overview-dashboard");
-  await page.goto(BASE + "/#/settings");
+  await page.goto(BASE + "/app#/settings");
   await page.getByText("Email signature").waitFor();
   await page.getByLabel("Your name").fill("Jordan Lee");
   await shot("08-settings");
   await page.getByRole("radio", { name: /Dark/ }).click();
   check("dark theme applies", await page.evaluate(() => document.documentElement.classList.contains("dark")));
-  await page.goto(BASE + "/#/candidates");
+  await page.goto(BASE + "/app#/candidates");
   await page.locator("tbody tr").first().waitFor();
   await shot("09-candidates-dark");
-  await page.goto(BASE + "/#/monitoring");
+  await page.goto(BASE + "/app#/monitoring");
   await page.locator(".viz svg[role=img] circle").first().waitFor();
   await shot("10-monitoring-dark");
-  await page.goto(BASE + "/#/nope");
+  await page.goto(BASE + "/app#/nope");
   check("unknown route shows not-found", await page.getByText("That page doesn't exist.").isVisible());
 
   // 9. Mobile
@@ -217,13 +238,14 @@ try {
   const m = await mobile.newPage();
   m.on("pageerror", (e) => problems.push(`mobile pageerror: ${e.message}`));
   await m.goto(BASE + "/", { waitUntil: "networkidle" });
+  await shot("11-mobile-landing", m);
+  await m.goto(BASE + "/app", { waitUntil: "networkidle" });
   await m.getByRole("button", { name: "Got it" }).click();
-  await shot("11-mobile-overview", m);
-  await m.goto(BASE + "/#/screen");
+  await m.goto(BASE + "/app#/screen");
   await m.getByRole("button", { name: "Try sample resumes" }).click();
   await m.getByRole("button", { name: /Screen 3 resumes/ }).click();
   await m.getByText("Screening complete").waitFor({ timeout: 20000 });
-  await m.goto(BASE + "/#/candidates");
+  await m.goto(BASE + "/app#/candidates");
   await m.locator("main ul li").first().waitFor();
   check("mobile card list renders", (await m.locator("main ul li").count()) === 3);
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
