@@ -49,7 +49,7 @@ Until the two Google variables are set, the workspace stays open without sign-in
 
 | Layer | Tech |
 |---|---|
-| Backend | Flask 3 (`app.py`), scoring and parsing (`ml_engine.py`), SQLite run store (`storage.py`) |
+| Backend | Flask 3 (`app.py`), scoring and parsing (`ml_engine.py`), run store on PostgreSQL or SQLite (`storage.py`), Google sign-in (`auth.py`) |
 | Frontend | React 18 in `src/`, bundled with esbuild, styled with Tailwind CSS, icons from lucide-react |
 | Hosting | Vercel (`@vercel/python`, all routes go to `app.py`) |
 
@@ -114,11 +114,20 @@ Pushing to `main` triggers the existing Vercel GitHub integration. Before you pu
 Recommended Vercel environment variables:
 
 - `SECRET_KEY` (random string; required for sign-in)
+- `DATABASE_URL` (PostgreSQL, for permanent run history)
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (enables Google sign-in)
 - `ADMIN_TOKEN` (protects baseline recalibration and history clearing)
 - Optional: `ANTHROPIC_API_KEY`, `ATS_WEBHOOK_URL`, `ATS_WEBHOOK_TOKEN`
 
-> Run history uses SQLite in `/tmp` on Vercel, which is ephemeral and per instance. History can reset on cold starts. To keep it durably, point `DATABASE_PATH` at persistent storage or move `storage.py` to a hosted database.
+### Durable run history (PostgreSQL)
+
+Without a database URL, run history uses SQLite in `/tmp` on Vercel, which is temporary and separate for each server instance. To keep it permanently:
+
+1. Create a free PostgreSQL database, for example at [neon.tech](https://neon.tech) or through **Vercel → Storage → Neon**.
+2. Copy its connection string (`postgresql://…?sslmode=require`) into the Vercel environment variable `DATABASE_URL` and redeploy. Tables are created automatically.
+3. Check `/api/health`: it reports `"storage": "postgres", "history_persistent": true`.
+
+To run the storage tests against that database: `TEST_DATABASE_URL=<url> python -m pytest tests/test_storage.py`. The tests clear the run tables, so use a separate test database or branch.
 
 ## Future enhancements
 

@@ -105,6 +105,7 @@ def create_app(config: dict | None = None) -> Flask:
         SECRET_KEY=secret or os.urandom(32).hex(),
         MAX_CONTENT_LENGTH=MAX_REQUEST_BYTES,
         DATABASE_PATH=None,
+        DATABASE_URL=os.environ.get("DATABASE_URL", ""),
         ADMIN_TOKEN=os.environ.get("ADMIN_TOKEN", ""),
         ANTHROPIC_API_KEY=os.environ.get("ANTHROPIC_API_KEY", ""),
         ATS_WEBHOOK_URL=os.environ.get("ATS_WEBHOOK_URL", ""),
@@ -132,7 +133,9 @@ def create_app(config: dict | None = None) -> Flask:
 
     engine = MLEngine()
     parser = ResumeParser()
-    store = RunStore(app.config["DATABASE_PATH"], drift_threshold=float(os.environ.get("DRIFT_THRESHOLD", "0.15")))
+    store = RunStore(app.config["DATABASE_PATH"], drift_threshold=float(os.environ.get("DRIFT_THRESHOLD", "0.15")),
+                     database_url=app.config["DATABASE_URL"])
+    logger.info("Run history storage: %s (persistent=%s)", store.backend, store.persistent)
     limiter = RateLimiter()
     app.extensions["run_store"] = store
     asset_version = _asset_version("app.js", "app-styles.css", "../icons/mark.svg")
@@ -236,7 +239,8 @@ def create_app(config: dict | None = None) -> Flask:
 
     @app.get("/api/health")
     def health():
-        return jsonify({"status": "ok", "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        return jsonify({"status": "ok", "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "storage": store.backend, "history_persistent": store.persistent})
 
     @app.get("/api/config")
     def get_config():
@@ -255,6 +259,7 @@ def create_app(config: dict | None = None) -> Flask:
             "ats_configured": bool(app.config["ATS_WEBHOOK_URL"]),
             "admin_protected": bool(app.config["ADMIN_TOKEN"]),
             "auth_enabled": auth_enabled(app),
+            "history_persistent": store.persistent,
             "baseline_score": store.get_baseline(),
             "skills_catalog": parser.skills_db,
         })

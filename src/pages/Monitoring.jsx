@@ -141,6 +141,12 @@ export default function Monitoring() {
         </div>
       ) : (
         <div className="space-y-6">
+          {metrics && metrics.history_persistent === false && (
+            <Callout tone="warn" title="Run history on this server is temporary">
+              It's kept in short-lived storage, so totals can differ between page loads and may reset. Connect a Postgres database
+              (set <code className="font-mono text-[12px]">DATABASE_URL</code>) to keep it permanently.
+            </Callout>
+          )}
           {last?.drift_detected && (
             <Callout tone="warn" icon={AlertTriangle} title="The latest run drifted from the baseline" action={<Button size="sm" onClick={() => setConfirm("recalibrate")}>Recalibrate</Button>}>
               Average {last.avg_score}% vs baseline {last.baseline_score}% ({last.drift_deviation_pct}% deviation). If the role or candidate pool has changed, recalibrate the baseline to recent runs.

@@ -24,7 +24,7 @@ def sample(name):
 
 @pytest.fixture
 def app():
-    return create_app({"DATABASE_PATH": ":memory:", "TESTING": True, "ATS_WEBHOOK_URL": "", "ADMIN_TOKEN": ""})
+    return create_app({"DATABASE_PATH": ":memory:", "TESTING": True, "ATS_WEBHOOK_URL": "", "ADMIN_TOKEN": "", "DATABASE_URL": ""})
 
 
 @pytest.fixture
