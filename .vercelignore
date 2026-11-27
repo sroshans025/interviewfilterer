@@ -1,0 +1,10 @@
+node_modules
+src
+build
+tests
+docs
+scripts
+instance
+uploads
+*.db
+.env
