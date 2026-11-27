@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root { color-scheme: light; }
+  .dark { color-scheme: dark; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-ink-50 text-ink-800 antialiased dark:bg-ink-950 dark:text-ink-100; font-feature-settings: "cv11", "ss01"; }
+  ::selection { @apply bg-brand-200 text-ink-900 dark:bg-brand-800 dark:text-white; }
+  :focus-visible { @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-white dark:ring-offset-ink-900; }
+  input[type="range"] { accent-color: theme("colors.brand.600"); }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  .card { @apply rounded-xl border border-ink-200/80 bg-white shadow-card dark:border-ink-800 dark:bg-ink-900; }
+  .field { @apply block w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm text-ink-800 placeholder:text-ink-400
+           transition-colors focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20
+           dark:border-ink-700 dark:bg-ink-950 dark:text-ink-100 dark:placeholder:text-ink-500; }
+  .field-invalid { @apply border-rose-400 focus:border-rose-500 focus:ring-rose-500/20 dark:border-rose-500/70; }
+  .label { @apply mb-1.5 block text-[13px] font-medium text-ink-700 dark:text-ink-200; }
+  .hint { @apply mt-1.5 text-xs text-ink-500 dark:text-ink-400; }
+  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500 dark:text-ink-400; }
+  .skeleton { @apply relative overflow-hidden rounded-md bg-ink-100 dark:bg-ink-800; }
+  .skeleton::after { content: ""; @apply absolute inset-0 -translate-x-full;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: shimmer 1.4s infinite; }
+  .dark .skeleton::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.06), transparent); }
+  .scrollbar-thin { scrollbar-width: thin; scrollbar-color: theme("colors.ink.300") transparent; }
+  .dark .scrollbar-thin { scrollbar-color: theme("colors.ink.700") transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* Chart tokens (validated reference palette; dark values stepped for the dark surface) */
+.viz {
+  --viz-series-1: #257de0;
+  --viz-ord-weak: #84b9f3;
+  --viz-ord-moderate: #257de0;
+  --viz-ord-strong: #0f4a96;
+  --viz-critical: #dc3c3d;
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
+  --viz-text: #666666;
+  --viz-surface: #ffffff;
+  --viz-band: rgba(37, 125, 224, 0.07);
+  --viz-ref: #8a8a8a;
+}
+.dark .viz {
+  --viz-series-1: #338ced;
+  --viz-ord-weak: #1757ac;
+  --viz-ord-moderate: #338ced;
+  --viz-ord-strong: #9dc8f7;
+  --viz-critical: #eb6263;
+  --viz-grid: #262c36;
+  --viz-axis: #474747;
+  --viz-text: #9c9c9c;
+  --viz-surface: #12161d;
+  --viz-band: rgba(51, 140, 237, 0.10);
+  --viz-ref: #8a8a8a;
+}
